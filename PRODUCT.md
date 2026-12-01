@@ -26,7 +26,9 @@ Used on a Windows desktop or laptop during the school day and while doing homewo
 
 - The timetable supports A/B weeks and is configured locally per user.
 - The agenda stores dated tasks and completion state.
+- The gradebook stores locally entered marks with subject, score scale, coefficient, date, and an average normalized to 20.
 - The document editor preserves common DOCX text, heading styles, embedded images, and simple tables. Inserted simple shapes are stored as embedded images; it is not a full Microsoft Word layout engine.
+- New documents ask for a name, subject, and category on first save; the dashboard offers the latest saved course document for each subject.
 - User data is stored locally. The application does not require an account, network connection, or cloud service.
 - Windows startup is optional and user-configurable.
 

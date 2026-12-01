@@ -26,7 +26,8 @@ internal static class Program
             {
                 await VerifyRoundTripAsync();
                 VerifySchedulePersistence();
-                Console.WriteLine("DOCX and timetable smoke checks passed.");
+                VerifyGradePersistence();
+                Console.WriteLine("DOCX, timetable, and gradebook smoke checks passed.");
                 Environment.ExitCode = 0;
             }
             catch (Exception exception)
@@ -96,6 +97,63 @@ internal static class Program
                 throw new InvalidDataException("A colliding timetable slot was accepted.");
             }
             catch (InvalidDataException exception) when (exception.Message.Contains("Chevauchement", StringComparison.Ordinal))
+            {
+            }
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + ".bak")) File.Delete(path + ".bak");
+            if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
+        }
+    }
+
+    private static void VerifyGradePersistence()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"SchoolDesk-grades-{Guid.NewGuid():N}.json");
+        GradeEntry[] grades =
+        [
+            new GradeEntry
+            {
+                Subject = "Mathématiques",
+                Title = "Contrôle",
+                Score = 15,
+                MaximumScore = 20,
+                Coefficient = 1,
+                Date = new DateTime(2026, 11, 12)
+            },
+            new GradeEntry
+            {
+                Subject = "Mathématiques",
+                Title = "Exercices",
+                Score = 8,
+                MaximumScore = 10,
+                Coefficient = 2,
+                Date = new DateTime(2026, 11, 19)
+            }
+        ];
+        try
+        {
+            var service = new GradeService(path);
+            service.Save(grades);
+            var restored = service.Load();
+            Assert(restored.Count == 2, "The gradebook did not save and reload every grade.");
+            Assert(Math.Abs(GradeService.CalculateAverage(restored)!.Value - (47d / 3d)) < 0.001,
+                "The weighted grade average was calculated incorrectly.");
+
+            try
+            {
+                service.Save([new GradeEntry
+                {
+                    Subject = "Mathématiques",
+                    Title = "Note impossible",
+                    Score = 21,
+                    MaximumScore = 20,
+                    Coefficient = 1
+                }]);
+                throw new InvalidDataException("A grade above its maximum score was accepted.");
+            }
+            catch (InvalidDataException exception) when (exception.Message.Contains("barème", StringComparison.Ordinal))
             {
             }
         }

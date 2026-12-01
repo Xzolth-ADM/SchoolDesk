@@ -6,21 +6,25 @@ Application scolaire native Windows 11 en C# / .NET 8 / WPF. Fonctionnement loca
 - Tableau de bord avec cours actuel, prochain cours, horloge et compte à rebours.
 - Alternance A/B calculée automatiquement depuis le 11 novembre 2026 (semaine A) ; le planning livré est volontairement vide, sans cours fictifs ni données personnelles.
 - Compteurs des tâches terminées et à faire sur l'accueil.
+- Relevé de notes local : saisie des évaluations, matière, barème, coefficient et moyenne pondérée sur 20.
 - Agenda organisé par journée, avec catégories Devoir, Évaluation, Cours et DM, matière, heure, description et état fait/pas fait.
 - Agenda filtrable par jour, semaine (lundi à dimanche) ou mois ; l'heure d'une tâche est facultative.
 - Liste des matières préremplies depuis l'emploi du temps, modifiable dans Paramètres. Retirer une matière ne supprime aucun fichier existant.
 - Espace documentaire classé par matière et catégorie.
+- Au premier enregistrement d'un nouveau DOCX, choix explicite du nom, de la matière et de la catégorie ; aucune matière n'est sélectionnée par défaut.
+- Accès rapide depuis le tableau de bord au dernier cours DOCX enregistré pour chaque matière, ou création d'un nouveau cours si aucun n'existe.
 - Explorateur des documents DOCX classés avec recherche, taille, date de modification et suppression réversible via la Corbeille Windows ; notes rapides locales avec sauvegarde automatique.
-- Éditeur WYSIWYG WPF : rédaction directement visuelle, sans syntaxe Markdown, avec titre et styles de titres Word, gras, italique, souligné, barré, couleurs, surlignage, polices, tailles, alignements, listes, annuler/rétablir, insertion d'images, de tableaux et de formes simples.
+- Agenda filtrable par matière, état et recherche, avec navigation par jour, semaine ou mois et signalement des échéances dépassées.
+- Éditeur WYSIWYG WPF avec ruban à onglets inspiré de Word, titres repliables, insertion de formules en texte mathématique, mise en forme, images, tableaux et formes simples.
 - Outils DOCX regroupés et identifiés par icônes SVG intégrées, avec raccourcis visibles, surface d’écriture lisible et tailles de police cohérentes entre l’éditeur WPF et Word.
 - Interface claire et épurée : surfaces mates, navigation latérale, contrôles cohérents et accent bleu discret.
 - Icône Windows fournie, utilisée pour l'exécutable et la fenêtre principale.
-- Navigation intégrée dans une fenêtre unique : tableau de bord, agenda, documents, explorateur, notes et paramètres sont affichés dans la zone principale, sans fenêtres de module séparées.
+- Navigation intégrée et réductible en mode icônes dans une fenêtre unique : tableau de bord, agenda, documents, explorateur, relevé de notes, notes et paramètres restent dans la zone principale.
 - Emploi du temps personnalisable pour chaque utilisateur depuis Paramètres ; le fichier personnel est conservé dans `%LOCALAPPDATA%\\SchoolDesk\\schedule.json` et n'est jamais partagé avec le dépôt.
 - Assistant de planning intégré aux paramètres : sélection du jour, de la semaine A/B, des horaires, de la matière, de la salle, du professeur et du type d’activité, créneau par créneau ; enregistrement local immédiat et refus des chevauchements.
 - Contraste renforcé pour les listes déroulantes et menus ; fond clair opaque sur toute la fenêtre maximisée.
 - Éditeur avec commandes de mise en forme regroupées et raccourcis Ctrl+N, Ctrl+O et Ctrl+S.
-- Ouverture DOCX asynchrone et export ZIP en arrière-plan, génération XML fractionnée pour laisser respirer l'interface ; sauvegarde automatique uniquement après modification, sans réécritures périodiques à vide.
+- Ouverture DOCX asynchrone ; la structure du document est capturée avant l'écriture ZIP en arrière-plan, sans désactiver la saisie pendant l'enregistrement automatique.
 - Journal des erreurs inattendues dans `%LOCALAPPDATA%\\SchoolDesk\\errors.log`.
 - Import/export des images intégrées au format PNG, JPEG ou autres formats décodés par WPF ; insertion de formes simples conservées comme images PNG dans le DOCX.
 - Avertissement à l'ouverture des formes Word complexes, zones de texte, SmartArt, notes, champs avancés et mises en page non prises en charge ; le document source est conservé dans un fichier `.bak` avant son premier remplacement.
@@ -28,6 +32,7 @@ Application scolaire native Windows 11 en C# / .NET 8 / WPF. Fonctionnement loca
 - Prise en charge des paragraphes, styles de titres Word, mises en forme de texte, alignements et tableaux simples.
 - Option de lancement à l'ouverture de session Windows, enregistrée dans la clé utilisateur HKCU, sans privilèges administrateur.
 - Agenda et paramètres stockés dans `%LOCALAPPDATA%\\SchoolDesk`; documents dans `Documents\\SchoolDesk`.
+- Relevé de notes stocké dans `%LOCALAPPDATA%\\SchoolDesk\\grades.json`; les moyennes sont calculées à partir des barèmes et coefficients saisis.
 - Les fichiers JSON sauvegardés conservent une copie `.bak`; une donnée JSON illisible est préservée dans un fichier `.corrupt-*` et l'erreur est signalée au lieu d'afficher une liste vide.
 - Les nouvelles tâches conservent leurs dates de création et de modification ; les documents modifiés ont une copie `.bak`.
 
@@ -41,7 +46,7 @@ dotnet run
 
 Aucun package NuGet externe n'est requis. Le traitement DOCX repose sur le format Open XML (archive ZIP et fichiers XML) avec les API intégrées de .NET.
 
-Le test de non-régression DOCX vérifie l'aller-retour des titres Word, des images intégrées et des tableaux simples :
+Le test de non-régression vérifie l'aller-retour DOCX des titres Word, des images et des tableaux simples, ainsi que la persistance du relevé et le calcul des moyennes pondérées :
 
 ```powershell
 dotnet run --project Tests\DocxRoundTripSmoke\DocxRoundTripSmoke.csproj -c Release

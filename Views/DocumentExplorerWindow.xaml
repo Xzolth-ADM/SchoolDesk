@@ -8,6 +8,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,18">
@@ -95,21 +96,38 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <Border Grid.Row="1" Background="{StaticResource WindowBrush}"
-                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                            CornerRadius="4" Padding="9" Margin="0,0,0,12">
-                        <DockPanel>
-                            <icons:SvgIcon Icon="search" Width="17" Height="17"
-                                           Stroke="{StaticResource MutedBrush}" Margin="0,0,8,0"
-                                           VerticalAlignment="Center" />
-                            <TextBox x:Name="SearchBox" BorderThickness="0" MinHeight="24" Padding="0"
-                                     Background="Transparent" ToolTip="Filtrer par nom de fichier"
-                                     AutomationProperties.Name="Rechercher un document"
-                                     TextChanged="Search_Changed" />
-                        </DockPanel>
-                    </Border>
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="170" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{StaticResource WindowBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="4" Padding="9">
+                            <DockPanel>
+                                <icons:SvgIcon Icon="search" Width="17" Height="17"
+                                               Stroke="{StaticResource MutedBrush}" Margin="0,0,8,0"
+                                               VerticalAlignment="Center" />
+                                <TextBox x:Name="SearchBox" BorderThickness="0" MinHeight="24" Padding="0"
+                                         Background="Transparent" ToolTip="Filtrer par nom de fichier"
+                                         AutomationProperties.Name="Rechercher un document"
+                                         TextChanged="Search_Changed" />
+                            </DockPanel>
+                        </Border>
+                        <ComboBox x:Name="SortBox" Grid.Column="2" SelectedIndex="0"
+                                  SelectionChanged="Sort_Changed" ToolTip="Trier les documents">
+                            <ComboBoxItem Content="Plus récents" />
+                            <ComboBoxItem Content="Nom A–Z" />
+                            <ComboBoxItem Content="Taille" />
+                        </ComboBox>
+                    </Grid>
 
                     <Grid Grid.Row="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <ListBox x:Name="FilesList" BorderThickness="0" Background="Transparent"
                                  MouseDoubleClick="FilesList_DoubleClick"
                                  SelectionChanged="FilesList_SelectionChanged">
@@ -176,7 +194,7 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <StackPanel x:Name="EmptyState" HorizontalAlignment="Center"
-                                    VerticalAlignment="Center" MaxWidth="320" IsHitTestVisible="False"
+                                    Grid.Row="0" VerticalAlignment="Center" MaxWidth="320" IsHitTestVisible="False"
                                     Visibility="Collapsed">
                             <icons:SvgIcon Icon="document" Width="32" Height="32"
                                            Stroke="{StaticResource MutedBrush}" Opacity="0.7"
@@ -185,6 +203,12 @@
                                        Foreground="{StaticResource MutedBrush}" TextAlignment="Center"
                                        TextWrapping="Wrap" />
                         </StackPanel>
+                        <Border Grid.Row="1" Background="{StaticResource SubtleSurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="4" Padding="10" Margin="0,8,0,0">
+                            <TextBlock x:Name="SelectedDocumentText" Text="Sélectionne un document pour afficher ses détails."
+                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </Border>
                     </Grid>
                 </Grid>
             </Border>

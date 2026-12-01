@@ -28,6 +28,34 @@ public sealed class DocumentService
         return Directory.EnumerateFileSystemEntries(subjectFolder, "*", SearchOption.AllDirectories).Any();
     }
 
+    public string? GetLatestCourseDocument(string subject)
+    {
+        var folder = GetSubjectFolder(subject, "Cours");
+        if (!Directory.Exists(folder))
+            return null;
+
+        return Directory.EnumerateFiles(folder, "*.docx", SearchOption.TopDirectoryOnly)
+            .Select(path => new FileInfo(path))
+            .OrderByDescending(file => file.LastWriteTimeUtc)
+            .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(file => file.FullName)
+            .FirstOrDefault();
+    }
+
+    public List<string> GetSubjectsWithDocuments()
+    {
+        if (!Directory.Exists(Root))
+            return [];
+
+        return Directory.GetDirectories(Root)
+            .Where(directory => Directory.EnumerateFiles(directory, "*.docx", SearchOption.AllDirectories).Any())
+            .Select(Path.GetFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!)
+            .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
     private static string Clean(string? value)
     {
         var invalid = Path.GetInvalidFileNameChars();

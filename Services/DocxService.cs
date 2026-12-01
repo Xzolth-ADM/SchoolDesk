@@ -477,13 +477,12 @@ public sealed class DocxService
                 new XAttribute(XNamespace.Xmlns + "pic", Pic),
                 new XElement(W + "body")));
         var body = documentXml.Root!.Element(W + "body")!;
-        var blockCount = 0;
         foreach (var block in document.Blocks)
         {
             if (block is Paragraph paragraph)
-                body.Add(await WriteParagraphAsync(paragraph, export));
+                body.Add(WriteParagraph(paragraph, export));
             else if (block is Table table)
-                body.Add(await WriteTableAsync(table, export));
+                body.Add(WriteTable(table, export));
             else if (block is List list)
             {
                 var number = 1;
@@ -491,12 +490,9 @@ public sealed class DocxService
                     foreach (var itemBlock in item.Blocks.OfType<Paragraph>())
                     {
                         var prefix = list.MarkerStyle == TextMarkerStyle.Decimal ? $"{number++}. " : "• ";
-                        body.Add(await WriteParagraphAsync(itemBlock, export, prefix));
+                        body.Add(WriteParagraph(itemBlock, export, prefix));
                     }
             }
-
-            if (++blockCount % 8 == 0)
-                await Dispatcher.Yield(DispatcherPriority.Background);
         }
 
         body.Add(new XElement(W + "sectPr",
@@ -520,7 +516,6 @@ public sealed class DocxService
                     new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"),
                     new XAttribute("Target", "styles.xml"))));
 
-        await Dispatcher.Yield(DispatcherPriority.Background);
         await Task.Run(() => WritePackage(
             path,
             contentTypes,
@@ -575,7 +570,7 @@ public sealed class DocxService
             properties);
     }
 
-    private static async Task<XElement> WriteParagraphAsync(Paragraph paragraph, ExportContext export, string prefix = "")
+    private static XElement WriteParagraph(Paragraph paragraph, ExportContext export, string prefix = "")
     {
         var properties = new XElement(W + "pPr");
         var style = ResolveParagraphStyle(paragraph);
@@ -600,13 +595,8 @@ public sealed class DocxService
         var result = new XElement(W + "p", properties);
         if (prefix.Length > 0)
             result.Add(MakeRun(prefix, paragraph));
-        var inlineCount = 0;
         foreach (var inline in paragraph.Inlines)
-        {
             WriteInline(result, inline, export);
-            if (++inlineCount % 64 == 0)
-                await Dispatcher.Yield(DispatcherPriority.Background);
-        }
         return result;
     }
 
@@ -702,7 +692,7 @@ public sealed class DocxService
         _ => null
     };
 
-    private static async Task<XElement> WriteTableAsync(Table table, ExportContext export)
+    private static XElement WriteTable(Table table, ExportContext export)
     {
         var borders = new XElement(W + "tblBorders",
             CreateBorder("top"), CreateBorder("left"), CreateBorder("bottom"), CreateBorder("right"),
@@ -711,7 +701,6 @@ public sealed class DocxService
             new XElement(W + "tblPr",
                 new XElement(W + "tblW", new XAttribute(W + "w", "0"), new XAttribute(W + "type", "auto")),
                 borders));
-        var rowCount = 0;
         foreach (var group in table.RowGroups)
             foreach (var row in group.Rows)
             {
@@ -734,17 +723,15 @@ public sealed class DocxService
                     foreach (var block in cell.Blocks)
                     {
                         if (block is Paragraph paragraph)
-                            tableCell.Add(await WriteParagraphAsync(paragraph, export));
+                            tableCell.Add(WriteParagraph(paragraph, export));
                         else if (block is Table nestedTable)
-                            tableCell.Add(await WriteTableAsync(nestedTable, export));
+                            tableCell.Add(WriteTable(nestedTable, export));
                     }
                     if (!tableCell.Elements(W + "p").Any() && !tableCell.Elements(W + "tbl").Any())
                         tableCell.Add(new XElement(W + "p"));
                     tableRow.Add(tableCell);
                 }
                 result.Add(tableRow);
-                if (++rowCount % 8 == 0)
-                    await Dispatcher.Yield(DispatcherPriority.Background);
             }
         return result;
     }

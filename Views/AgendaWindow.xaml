@@ -1,6 +1,7 @@
 <UserControl x:Class="SchoolDesk.Views.AgendaWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="clr-namespace:SchoolDesk.Controls"
              Background="Transparent" Foreground="{StaticResource TextBrush}">
     <Grid Margin="0">
         <Grid.RowDefinitions>
@@ -24,29 +25,41 @@
             </StackPanel>
         </DockPanel>
 
-        <Grid Grid.Row="1" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="160" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="220" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Afficher" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
-                       Margin="0,0,10,0" />
-            <ComboBox x:Name="ViewBox" Grid.Column="1" SelectedIndex="0"
-                      SelectionChanged="View_Changed" Margin="0,0,16,0">
+        <WrapPanel Grid.Row="1" Margin="0,0,0,14" VerticalAlignment="Center">
+            <Button Click="MoveRange_Click" Tag="-1" Style="{StaticResource IconOnlyButtonStyle}"
+                    ToolTip="Période précédente" Margin="0,0,6,6">
+                <icons:SvgIcon Icon="chevron-left" Width="18" Height="18"
+                               Stroke="{StaticResource MutedBrush}" />
+            </Button>
+            <Button Content="Aujourd’hui" Click="Today_Click" Margin="0,0,12,6" />
+            <Button Click="MoveRange_Click" Tag="1" Style="{StaticResource IconOnlyButtonStyle}"
+                    ToolTip="Période suivante" Margin="0,0,16,6">
+                <icons:SvgIcon Icon="chevron-right" Width="18" Height="18"
+                               Stroke="{StaticResource MutedBrush}" />
+            </Button>
+            <ComboBox x:Name="ViewBox" Width="120" SelectedIndex="0"
+                      SelectionChanged="View_Changed" Margin="0,0,10,6">
                 <ComboBoxItem Content="Jour" />
                 <ComboBoxItem Content="Semaine" />
                 <ComboBoxItem Content="Mois" />
             </ComboBox>
-            <TextBlock Grid.Column="2" Text="Date" VerticalAlignment="Center"
-                       Foreground="{StaticResource MutedBrush}" Margin="0,0,10,0" />
-            <DatePicker x:Name="DayPicker" Grid.Column="3" SelectedDateChanged="DayPicker_Changed" />
-            <TextBlock Grid.Column="4" Text="Coche les tâches terminées pour les marquer."
-                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
-                       Margin="18,0,0,0" />
-        </Grid>
+            <DatePicker x:Name="DayPicker" Width="170" SelectedDateChanged="DayPicker_Changed"
+                        Margin="0,0,10,6" />
+            <ComboBox x:Name="SubjectFilterBox" Width="190" SelectedIndex="0"
+                      SelectionChanged="Filter_Changed" Margin="0,0,10,6">
+                <ComboBoxItem Content="Toutes les matières" />
+            </ComboBox>
+            <ComboBox x:Name="StatusFilterBox" Width="130" SelectedIndex="0"
+                      SelectionChanged="Filter_Changed" Margin="0,0,10,6">
+                <ComboBoxItem Content="Tout" />
+                <ComboBoxItem Content="À faire" />
+                <ComboBoxItem Content="Terminées" />
+            </ComboBox>
+            <TextBox x:Name="SearchBox" Width="190" Margin="0,0,0,6"
+                     ToolTip="Rechercher dans les tâches"
+                     AutomationProperties.Name="Rechercher dans l’agenda"
+                     TextChanged="Search_Changed" />
+        </WrapPanel>
 
         <Expander x:Name="NewTaskPanel" Grid.Row="2" Visibility="Collapsed"
                   IsExpanded="True" Margin="0,0,0,16">
@@ -119,6 +132,17 @@
                                VerticalAlignment="Center" TextAlignment="Center"
                                TextWrapping="Wrap" Margin="24" />
                     <ListBox x:Name="AgendaList" Background="Transparent" BorderThickness="0">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name, StringFormat={}{0:dddd d MMMM}}"
+                                                   FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                                                   Margin="2,6,0,8" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="#F8F9FB" BorderBrush="{StaticResource BorderBrush}"
@@ -136,7 +160,18 @@
                                             <TextBlock Text="{Binding DisplaySubtitle}"
                                                        Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
                                             <TextBlock Text="{Binding DueDate, StringFormat={}{0:dddd d MMMM}}"
-                                                       Foreground="{StaticResource AccentBrush}" Margin="0,3,0,0" />
+                                                       Margin="0,3,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="{x:Type TextBlock}">
+                                                        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                                                <Setter Property="Foreground" Value="#A12B24" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding DisplayDate}"
                                                        Foreground="{StaticResource MutedBrush}" />
                                             <TextBlock Text="{Binding Description}"
