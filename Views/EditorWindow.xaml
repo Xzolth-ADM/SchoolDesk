@@ -48,7 +48,9 @@
         <Border x:Name="EditorToolbar" Grid.Row="1" Background="{StaticResource SubtleSurfaceBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                 CornerRadius="5" Padding="8" Margin="0,0,0,14">
-            <WrapPanel VerticalAlignment="Center">
+            <TabControl x:Name="RibbonTabs" SelectedIndex="0">
+                <TabItem Header="Accueil">
+                    <WrapPanel VerticalAlignment="Center" Margin="4">
                 <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
                     <Button Click="Undo_Click" Style="{StaticResource IconOnlyButtonStyle}"
                             ToolTip="Annuler" AutomationProperties.Name="Annuler">
@@ -152,9 +154,10 @@
                         <icons:SvgIcon Icon="list-numbered" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
                     </Button>
                 </StackPanel>
-                <Border Width="1" Height="26" Background="{StaticResource BorderBrush}" Margin="8,5" />
-
-                <StackPanel Orientation="Horizontal">
+                    </WrapPanel>
+                </TabItem>
+                <TabItem Header="Insertion">
+                    <WrapPanel VerticalAlignment="Center" Margin="4">
                     <Button Click="InsertImage_Click" Margin="0,0,4,0"
                             ToolTip="Insérer une image dans le document"
                             AutomationProperties.Name="Insérer une image">
@@ -197,8 +200,29 @@
                             <TextBlock Text="Forme" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                </StackPanel>
-            </WrapPanel>
+                    <Button Click="InsertEquation_Click" Margin="0,0,4,0"
+                            ToolTip="Insérer une équation ou une formule">
+                        <StackPanel Orientation="Horizontal">
+                            <icons:SvgIcon Icon="equation" Width="18" Height="18"
+                                           Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                            <TextBlock Text="Équation" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Click="ToggleSection_Click" Margin="0,0,4,0"
+                            ToolTip="Replier ou développer la section du titre sélectionné">
+                        <TextBlock Text="Replier le titre" VerticalAlignment="Center" />
+                    </Button>
+                    </WrapPanel>
+                </TabItem>
+                <TabItem Header="Mise en page">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4">
+                        <TextBlock Text="Page A4" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" Margin="8,0,16,0" />
+                        <TextBlock Text="Marges standard · orientation portrait"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
         </Border>
 
         <Grid x:Name="EditorSurface" Grid.Row="2">
@@ -217,7 +241,7 @@
                         <ComboBox x:Name="SubjectBox" SelectionChanged="Metadata_Changed"
                                   Margin="0,5,0,12" />
                         <TextBlock Text="Catégorie" Foreground="{StaticResource MutedBrush}" />
-                        <ComboBox x:Name="TypeBox" SelectedIndex="0" SelectionChanged="Metadata_Changed"
+                        <ComboBox x:Name="TypeBox" SelectionChanged="Metadata_Changed"
                                   Margin="0,5,0,12">
                             <ComboBoxItem Content="Cours" />
                             <ComboBoxItem Content="Devoir" />
@@ -273,7 +297,11 @@
                                      BorderThickness="1" BorderBrush="{StaticResource BorderBrush}"
                                      FontFamily="Segoe UI" FontSize="16" AcceptsTab="True"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                     TextChanged="EditorBox_Changed" SizeChanged="EditorBox_SizeChanged" />
+                                     IsDocumentEnabled="True"
+                                     TextChanged="EditorBox_Changed" SizeChanged="EditorBox_SizeChanged"
+                                     MouseDoubleClick="EditorBox_MouseDoubleClick"
+                                     PreviewTextInput="EditorBox_PreviewTextInput"
+                                     PreviewKeyDown="EditorBox_PreviewKeyDown" />
                     </Border>
                 </Grid>
             </Border>

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -8,6 +9,7 @@ using System.Windows.Threading;
 using SchoolDesk.Models;
 using SchoolDesk.Services;
 using SchoolDesk.Views;
+using SchoolDesk.Controls;
 
 namespace SchoolDesk;
 
@@ -17,9 +19,11 @@ public partial class MainWindow : Window
     private ScheduleRepository _scheduleRepository;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<string, UserControl> _pages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Button Button, TextBlock Label, SvgIcon Icon)> _navigation = new(StringComparer.Ordinal);
     private readonly object _dashboardPage;
     private string _currentPage = "dashboard";
     private string _previousPage = "dashboard";
+    private bool _navigationCollapsed;
     // Référence fixe demandée : le mercredi 11 novembre 2026 est une semaine A.
     private readonly WeekConfiguration _configuration = new()
     {
@@ -32,10 +36,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _dashboardPage = PageHost.Content;
+        ConfigureNavigation();
         _scheduleRepository = new ScheduleRepository();
         _scheduler = new SchedulerService(_scheduleRepository, new WeekResolver());
         _timer.Tick += (_, _) => RefreshDashboard();
-        Loaded += (_, _) => { RefreshTaskCounters(); RefreshDashboard(); _timer.Start(); };
+        Loaded += (_, _) => { RefreshTaskCounters(); RefreshDashboard(); RefreshDashboardData(); _timer.Start(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Normal) RefreshDashboard(); };
     }
 
@@ -146,6 +151,11 @@ public partial class MainWindow : Window
         await NavigateToPageAsync("notes");
     }
 
+    private async void OpenGrades_Click(object sender, RoutedEventArgs e)
+    {
+        await NavigateToPageAsync("grades");
+    }
+
     private async void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
         await NavigateToPageAsync("settings");
@@ -159,10 +169,90 @@ public partial class MainWindow : Window
 
     public async void NavigateBack() => await NavigateToPageAsync(_previousPage);
 
+    private void CollapseNav_Click(object sender, RoutedEventArgs e)
+    {
+        _navigationCollapsed = !_navigationCollapsed;
+        NavigationColumn.Width = new GridLength(_navigationCollapsed ? 82 : 238);
+        BrandMark.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        BrandTitle.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        BrandSubtitle.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        LocalDataText.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        ReduceLabel.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        CollapseNavButton.ToolTip = _navigationCollapsed ? "Développer la navigation" : "Réduire la navigation";
+        AutomationProperties.SetName(
+            CollapseNavButton,
+            CollapseNavButton.ToolTip?.ToString() ?? "Réduire la navigation");
+        ReduceButton.HorizontalContentAlignment = _navigationCollapsed
+            ? HorizontalAlignment.Center
+            : HorizontalAlignment.Left;
+        ReduceButton.Padding = _navigationCollapsed ? new Thickness(8) : new Thickness(14, 10, 14, 10);
+
+        foreach (var item in _navigation.Values)
+        {
+            item.Label.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            item.Icon.Margin = _navigationCollapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+            item.Button.HorizontalContentAlignment = _navigationCollapsed
+                ? HorizontalAlignment.Center
+                : HorizontalAlignment.Left;
+            item.Button.Padding = _navigationCollapsed ? new Thickness(8) : new Thickness(14, 10, 14, 10);
+        }
+    }
+
+    private void ConfigureNavigation()
+    {
+        AddNavigationItem(NavDashboard, "dashboard", "Tableau de bord", DashboardIcon, DashboardLabel);
+        AddNavigationItem(NavAgenda, "calendar", "Agenda");
+        AddNavigationItem(NavDocuments, "document", "Documents");
+        AddNavigationItem(NavExplorer, "open-folder", "Explorateur");
+        AddNavigationItem(NavGrades, "grades", "Relevé de notes");
+        AddNavigationItem(NavNotes, "notes", "Notes rapides");
+        AddNavigationItem(NavSettings, "settings", "Paramètres");
+    }
+
+    private void AddNavigationItem(Button button, string iconName, string label, SvgIcon? icon = null, TextBlock? text = null)
+    {
+        icon ??= new SvgIcon
+        {
+            Icon = iconName,
+            Width = 18,
+            Height = 18,
+            Stroke = (Brush)FindResource("MutedBrush"),
+            Margin = new Thickness(0, 0, 12, 0)
+        };
+        text ??= new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(icon);
+        content.Children.Add(text);
+        button.Content = content;
+        button.ToolTip = label;
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        _navigation.Add(label, (button, text, icon));
+    }
+
     public async Task OpenDocumentInEditorAsync(string path)
     {
         var editor = GetEditorPage();
         if (!await editor.OpenDocumentAsync(path)) return;
+        PageHost.Content = editor;
+        _currentPage = "editor";
+        SetNavigationSelection(_currentPage);
+    }
+
+    public async Task OpenCourseForSubjectAsync(string subject)
+    {
+        if (_currentPage == "editor" &&
+            _pages.TryGetValue("editor", out var current) &&
+            current is EditorWindow currentEditor &&
+            !await currentEditor.PrepareToLeaveAsync())
+            return;
+
+        var editor = GetEditorPage();
+        var coursePath = new DocumentService().GetLatestCourseDocument(subject);
+        var opened = coursePath is not null
+            ? await editor.OpenDocumentAsync(coursePath)
+            : await editor.StartNewDocumentForSubjectAsync(subject);
+        if (!opened) return;
+
         PageHost.Content = editor;
         _currentPage = "editor";
         SetNavigationSelection(_currentPage);
@@ -198,6 +288,7 @@ public partial class MainWindow : Window
                 "editor" => GetPage("editor", () => new EditorWindow()),
                 "explorer" => GetPage("explorer", () => new DocumentExplorerWindow()),
                 "notes" => GetPage("notes", () => new QuickNotesWindow()),
+                "grades" => GetPage("grades", () => new GradebookWindow()),
                 "settings" => GetPage("settings", () => new SettingsWindow()),
                 _ => throw new ArgumentOutOfRangeException(nameof(page), page, "Page inconnue.")
             };
@@ -209,6 +300,8 @@ public partial class MainWindow : Window
             agenda.ReloadSubjects();
             RefreshTaskCounters();
         }
+        if (page == "dashboard")
+            RefreshDashboardData();
     }
 
     private T GetPage<T>(string key, Func<T> create) where T : UserControl
@@ -228,6 +321,90 @@ public partial class MainWindow : Window
         _scheduleRepository = new ScheduleRepository();
         _scheduler = new SchedulerService(_scheduleRepository, new WeekResolver());
         RefreshDashboard();
+        RefreshDashboardData();
+    }
+
+    public void RefreshDashboardData()
+    {
+        try
+        {
+            var agenda = new AgendaService().Load()
+                .Where(item => !item.IsDone)
+                .OrderBy(item => item.DueDate.Date)
+                .ThenBy(item => item.DueTime ?? TimeOnly.MinValue)
+                .Take(3)
+                .ToList();
+            UpcomingTasksText.Text = agenda.Count == 0
+                ? "Aucune échéance enregistrée."
+                : string.Join(Environment.NewLine, agenda.Select(item =>
+                    $"• {item.DueDate.ToString("ddd d MMM", FrenchCulture)} · {item.Title}" +
+                    (string.IsNullOrWhiteSpace(item.Subject) ? "" : $" · {item.Subject}")));
+
+            var grades = new GradeService().Load();
+            var average = GradeService.CalculateAverage(grades);
+            GradeSummaryText.Text = average is null
+                ? "Aucune note enregistrée."
+                : $"{average.Value.ToString("0.00", FrenchCulture)}/20 de moyenne pondérée · {grades.Count} évaluation(s)";
+
+            var subjects = new SubjectService().Load()
+                .Concat(new DocumentService().GetSubjectsWithDocuments())
+                .Concat(grades.Select(grade => grade.Subject))
+                .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(subject => subject, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            SubjectShortcuts.Children.Clear();
+            if (subjects.Count == 0)
+            {
+                SubjectShortcuts.Children.Add(new TextBlock
+                {
+                    Text = "Aucune matière configurée. Ajoute-en dans les paramètres ou dans ton emploi du temps.",
+                    Foreground = (Brush)FindResource("MutedBrush"),
+                    TextWrapping = TextWrapping.Wrap
+                });
+                return;
+            }
+
+            foreach (var subject in subjects)
+            {
+                var button = new Button
+                {
+                    Tag = subject,
+                    Margin = new Thickness(0, 0, 8, 8),
+                    ToolTip = $"Ouvrir le dernier cours enregistré en {subject}"
+                };
+                AutomationProperties.SetName(button, $"Ouvrir le cours de {subject}");
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                content.Children.Add(new SvgIcon
+                {
+                    Icon = "document",
+                    Width = 16,
+                    Height = 16,
+                    Stroke = (Brush)FindResource("AccentBrush"),
+                    Margin = new Thickness(0, 0, 7, 0)
+                });
+                content.Children.Add(new TextBlock { Text = subject, VerticalAlignment = VerticalAlignment.Center });
+                button.Content = content;
+                button.Click += SubjectCourse_Click;
+                SubjectShortcuts.Children.Add(button);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            UpcomingTasksText.Text = "Lecture des données scolaires impossible.";
+            GradeSummaryText.Text = ex.Message;
+            SubjectShortcuts.Children.Clear();
+            SubjectShortcuts.Children.Add(new TextBlock
+            {
+                Text = "Vérifie les données locales avant de réessayer.",
+                Foreground = (Brush)FindResource("MutedBrush")
+            });
+        }
+    }
+
+    private async void SubjectCourse_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string subject })
+            await OpenCourseForSubjectAsync(subject);
     }
 
     private void SetNavigationSelection(string page)
@@ -241,6 +418,7 @@ public partial class MainWindow : Window
             ("agenda", NavAgenda),
             ("editor", NavDocuments),
             ("explorer", NavExplorer),
+            ("grades", NavGrades),
             ("notes", NavNotes),
             ("settings", NavSettings)
         };
@@ -250,6 +428,9 @@ public partial class MainWindow : Window
             var isSelected = item.Page == page;
             item.Button.Background = isSelected ? selectedBackground : Brushes.Transparent;
             item.Button.Foreground = isSelected ? selectedForeground : inactiveForeground;
+            if (item.Button.Content is StackPanel { Children.Count: > 0 } content &&
+                content.Children[0] is SvgIcon icon)
+                icon.Stroke = isSelected ? selectedForeground : inactiveForeground;
         }
     }
 

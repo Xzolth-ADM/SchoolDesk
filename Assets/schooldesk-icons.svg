@@ -73,4 +73,31 @@
   <symbol id="delete" viewBox="0 0 24 24">
     <path d="M4 7h16 M10 7V4h4v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6" />
   </symbol>
+  <symbol id="dashboard" viewBox="0 0 24 24">
+    <path d="M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z" />
+  </symbol>
+  <symbol id="calendar" viewBox="0 0 24 24">
+    <path d="M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h3 M8 17h3 M15 14h1" />
+  </symbol>
+  <symbol id="grades" viewBox="0 0 24 24">
+    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
+  </symbol>
+  <symbol id="notes" viewBox="0 0 24 24">
+    <path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5" />
+  </symbol>
+  <symbol id="settings" viewBox="0 0 24 24">
+    <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.9.3l-.2.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.7-1l-.2.1-2.8-1.6.1-.2a1.7 1.7 0 0 0-.3-1.9l-.1-.2v-3.2l.2-.1a1.7 1.7 0 0 0 1-1.7l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.9-.3l.2-.1h3.2l.1.2a1.7 1.7 0 0 0 1.7 1l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .3 1.9l.1.2v3.2z" />
+  </symbol>
+  <symbol id="chevron-left" viewBox="0 0 24 24">
+    <path d="m15 18-6-6 6-6" />
+  </symbol>
+  <symbol id="chevron-right" viewBox="0 0 24 24">
+    <path d="m9 18 6-6-6-6" />
+  </symbol>
+  <symbol id="panel-collapse" viewBox="0 0 24 24">
+    <path d="M4 4h16v16H4z M9 4v16 M14 9l-3 3 3 3" />
+  </symbol>
+  <symbol id="equation" viewBox="0 0 24 24">
+    <path d="M18 5H9l-3 7 3 7h9 M10 12h8 M15 9l3 3-3 3" />
+  </symbol>
 </svg>

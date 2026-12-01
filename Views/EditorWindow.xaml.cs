@@ -21,10 +21,13 @@ public partial class EditorWindow : UserControl
     private readonly DocxService _docx = new();
     private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly SemaphoreSlim _saveLock = new(1, 1);
+    private readonly Dictionary<Paragraph, CollapsedSectionState> _collapsedSections = [];
     private string? _currentPath;
     private bool _loading;
     private bool _dirty;
     private bool _suppressFileSelection;
+    private bool _suppressEditorChange;
+    private bool _metadataSelectionDeferred;
     private int _editVersion;
     private const double MaxImageWidth = 560;
     private const double MaxImageHeight = 720;
@@ -45,12 +48,14 @@ public partial class EditorWindow : UserControl
         ("Rose clair", Brushes.LightPink),
         ("Orange", Brushes.Orange)
     ];
+    private sealed record CollapsedSectionState(Paragraph Heading, Paragraph Placeholder, IReadOnlyList<Block> Blocks);
 
     public EditorWindow()
     {
         InitializeComponent();
         SubjectBox.ItemsSource = _subjects.Load();
-        SubjectBox.SelectedIndex = 0;
+        SubjectBox.SelectedIndex = -1;
+        TypeBox.SelectedIndex = -1;
         EditorBox.Document = CreateDocument();
         _autosave.Tick += async (_, _) =>
         {
@@ -83,8 +88,11 @@ public partial class EditorWindow : UserControl
         if (!await ConfirmLeaveCurrentAsync()) return;
         _loading = true;
         _currentPath = null;
+        SubjectBox.SelectedIndex = -1;
+        TypeBox.SelectedIndex = -1;
         FileNameBox.Text = "Nouveau document";
         EditorBox.Document = CreateDocument();
+        _collapsedSections.Clear();
         UpdatePageWidth();
         _loading = false;
         _dirty = false;
@@ -141,6 +149,8 @@ public partial class EditorWindow : UserControl
             UpdatePageWidth();
             _currentPath = path;
             FileNameBox.Text = Path.GetFileNameWithoutExtension(path);
+            _collapsedSections.Clear();
+            RestoreDocumentLocation(path);
             _loading = false;
             _dirty = false;
             _autosave.Stop();
@@ -167,15 +177,50 @@ public partial class EditorWindow : UserControl
         await _saveLock.WaitAsync();
         try
         {
+            if (_currentPath is null)
+            {
+                if (!showStatus && _metadataSelectionDeferred)
+                    return false;
+
+                var dialog = new DocumentMetadataDialog(GetAvailableSubjects(), FileNameBox.Text)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (dialog.ShowDialog() != true)
+                {
+                    _metadataSelectionDeferred = true;
+                    return false;
+                }
+
+                _loading = true;
+                FileNameBox.Text = dialog.DocumentName;
+                var subjects = GetAvailableSubjects();
+                if (!subjects.Contains(dialog.Subject, StringComparer.CurrentCultureIgnoreCase))
+                    subjects.Add(dialog.Subject);
+                SubjectBox.ItemsSource = subjects;
+                SubjectBox.SelectedItem = dialog.Subject;
+                TypeBox.SelectedItem = TypeBox.Items
+                    .OfType<ComboBoxItem>()
+                    .FirstOrDefault(item => item.Content?.ToString() == dialog.DocumentType);
+                _loading = false;
+                _metadataSelectionDeferred = false;
+                RefreshFiles();
+            }
+
             var path = EnsureDocumentPath();
             var version = _editVersion;
-            var snapshot = EditorBox.Document;
-            SaveButton.IsEnabled = false;
-            EditorToolbar.IsEnabled = false;
-            EditorSurface.IsEnabled = false;
-            HeaderActions.IsEnabled = false;
             EditorHintText.Text = "Enregistrement…";
-            await _docx.ExportAsync(snapshot, path);
+            var expandedSections = ExpandAllSections();
+            Task export;
+            try
+            {
+                export = _docx.ExportAsync(EditorBox.Document, path);
+            }
+            finally
+            {
+                RestoreSections(expandedSections);
+            }
+            await export;
             if (version == _editVersion) _dirty = false;
             EditorHintText.Text = _dirty ? "Nouvelles modifications…" : "DOCX · enregistré";
             StatusText.Text = showStatus
@@ -192,12 +237,9 @@ public partial class EditorWindow : UserControl
         }
         finally
         {
-            SaveButton.IsEnabled = true;
-            EditorToolbar.IsEnabled = true;
-            EditorSurface.IsEnabled = true;
-            HeaderActions.IsEnabled = true;
             _saveLock.Release();
-            if (_dirty && IsLoaded && !_autosave.IsEnabled) _autosave.Start();
+            if (_dirty && IsLoaded && !_autosave.IsEnabled && !_metadataSelectionDeferred)
+                _autosave.Start();
         }
     }
 
@@ -210,8 +252,11 @@ public partial class EditorWindow : UserControl
         if (string.IsNullOrWhiteSpace(name)) name = "Document";
         var folder = _documents.SubjectFolder(Subject, Type);
         var path = Path.Combine(folder, name + ".docx");
-        if (File.Exists(path)) path = Path.Combine(folder, name + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".docx");
+        var suffix = 1;
+        while (File.Exists(path))
+            path = Path.Combine(folder, $"{name}-{suffix++}.docx");
         _currentPath = path;
+        FileNameBox.Text = Path.GetFileNameWithoutExtension(path);
         UpdateDocumentTitle();
         return path;
     }
@@ -249,8 +294,11 @@ public partial class EditorWindow : UserControl
 
         _loading = true;
         _currentPath = null;
+        SubjectBox.SelectedIndex = -1;
+        TypeBox.SelectedIndex = -1;
         FileNameBox.Text = "Nouveau document";
         EditorBox.Document = CreateDocument();
+        _collapsedSections.Clear();
         UpdatePageWidth();
         _loading = false;
         _dirty = false;
@@ -258,6 +306,34 @@ public partial class EditorWindow : UserControl
         UpdateDocumentTitle();
         EditorHintText.Text = "DOCX · sauvegarde automatique";
         StatusText.Text = "Document fermé avant sa suppression.";
+        RefreshFiles();
+        return true;
+    }
+
+    public async Task<bool> StartNewDocumentForSubjectAsync(string subject)
+    {
+        if (!await ConfirmLeaveCurrentAsync())
+            return false;
+
+        _loading = true;
+        _currentPath = null;
+        FileNameBox.Text = "Nouveau document";
+        EditorBox.Document = CreateDocument();
+        _collapsedSections.Clear();
+        var subjects = GetAvailableSubjects();
+        if (!subjects.Contains(subject, StringComparer.CurrentCultureIgnoreCase))
+            subjects.Add(subject);
+        SubjectBox.ItemsSource = subjects;
+        SubjectBox.SelectedItem = subject;
+        TypeBox.SelectedItem = TypeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Content?.ToString() == "Cours");
+        _loading = false;
+        _dirty = false;
+        _metadataSelectionDeferred = false;
+        _autosave.Stop();
+        UpdatePageWidth();
+        UpdateDocumentTitle();
+        StatusText.Text = $"Nouveau cours en {subject} · choisis son nom à la première sauvegarde";
         RefreshFiles();
         return true;
     }
@@ -270,9 +346,10 @@ public partial class EditorWindow : UserControl
 
     private void EditorBox_Changed(object sender, TextChangedEventArgs e)
     {
-        if (_loading || !IsLoaded) return;
+        if (_loading || _suppressEditorChange || !IsLoaded) return;
         _editVersion++;
         _dirty = true;
+        _metadataSelectionDeferred = false;
         EditorHintText.Text = "Modifications en attente…";
         StatusText.Text = "Sauvegarde automatique dans quelques secondes";
         _autosave.Stop();
@@ -284,6 +361,7 @@ public partial class EditorWindow : UserControl
         if (_loading || !IsLoaded || _currentPath is not null) return;
         _editVersion++;
         _dirty = true;
+        _metadataSelectionDeferred = false;
         UpdateDocumentTitle();
         _autosave.Stop();
         _autosave.Start();
@@ -331,6 +409,291 @@ public partial class EditorWindow : UserControl
             await LoadFileAsync(path);
     }
 
+    private void RestoreDocumentLocation(string path)
+    {
+        var root = Path.GetFullPath(_documents.Root).TrimEnd(Path.DirectorySeparatorChar) +
+                   Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(path);
+        if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var parts = Path.GetRelativePath(root, fullPath)
+            .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (parts.Length < 3)
+            return;
+
+        var subjects = GetAvailableSubjects();
+        if (!subjects.Contains(parts[0], StringComparer.CurrentCultureIgnoreCase))
+            subjects.Add(parts[0]);
+        SubjectBox.ItemsSource = subjects;
+        SubjectBox.SelectedItem = parts[0];
+        TypeBox.SelectedItem = TypeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Content?.ToString(), parts[1], StringComparison.OrdinalIgnoreCase));
+    }
+
+    private List<string> GetAvailableSubjects() =>
+        _subjects.Load()
+            .Concat(_documents.GetSubjectsWithDocuments())
+            .Concat(new GradeService().Load().Select(grade => grade.Subject))
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(subject => subject, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+    private void ToggleSection_Click(object sender, RoutedEventArgs e)
+    {
+        if (EditorBox.CaretPosition.Paragraph is not Paragraph heading)
+        {
+            StatusText.Text = "Place le curseur dans un titre pour replier sa section.";
+            return;
+        }
+
+        if (heading.Tag is CollapsedSectionState collapsed)
+        {
+            RestoreSection(collapsed);
+            StatusText.Text = "Section développée.";
+            return;
+        }
+
+        if (_collapsedSections.TryGetValue(heading, out var existing))
+        {
+            RestoreSection(existing);
+            StatusText.Text = "Section développée.";
+            return;
+        }
+
+        if (!TryGetHeadingLevel(heading, out var level))
+        {
+            StatusText.Text = "Place le curseur dans un titre de niveau 1, 2 ou 3.";
+            return;
+        }
+
+        var blocks = new List<Block>();
+        for (var next = heading.NextBlock; next is not null; next = next.NextBlock)
+        {
+            if (next is Paragraph nextHeading && TryGetHeadingLevel(nextHeading, out var nextLevel) &&
+                nextLevel <= level)
+                break;
+            blocks.Add(next);
+        }
+
+        if (blocks.Count == 0)
+        {
+            StatusText.Text = "Cette section ne contient aucun paragraphe à replier.";
+            return;
+        }
+
+        CollapseSection(heading, blocks);
+        StatusText.Text = "Section repliée · double-clique sur « Section repliée » pour la développer.";
+    }
+
+    private static bool TryGetHeadingLevel(Paragraph paragraph, out int level)
+    {
+        level = paragraph.Tag?.ToString() switch
+        {
+            "Heading1" => 1,
+            "Heading2" => 2,
+            "Heading3" => 3,
+            _ => 0
+        };
+        return level > 0;
+    }
+
+    private void CollapseSection(Paragraph heading, IReadOnlyList<Block> blocks)
+    {
+        var placeholder = new Paragraph(new Run("Section repliée · double-clique pour développer"))
+        {
+            Foreground = (Brush)FindResource("MutedBrush"),
+            FontStyle = FontStyles.Italic,
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        var state = new CollapsedSectionState(heading, placeholder, blocks.ToList());
+        placeholder.Tag = state;
+        _suppressEditorChange = true;
+        try
+        {
+            var siblings = heading.SiblingBlocks;
+            siblings.InsertAfter(heading, placeholder);
+            foreach (var block in state.Blocks)
+                siblings.Remove(block);
+        }
+        finally
+        {
+            _suppressEditorChange = false;
+        }
+        _collapsedSections[heading] = state;
+    }
+
+    private void RestoreSection(CollapsedSectionState state)
+    {
+        _suppressEditorChange = true;
+        try
+        {
+            var siblings = state.Placeholder.SiblingBlocks;
+            Block previous = state.Placeholder;
+            foreach (var block in state.Blocks)
+            {
+                siblings.InsertAfter(previous, block);
+                previous = block;
+            }
+
+            siblings.Remove(state.Placeholder);
+        }
+        finally
+        {
+            _suppressEditorChange = false;
+        }
+        _collapsedSections.Remove(state.Heading);
+    }
+
+    private List<CollapsedSectionState> ExpandAllSections()
+    {
+        var expanded = new List<CollapsedSectionState>();
+        while (_collapsedSections.Count > 0)
+        {
+            var state = _collapsedSections.Values.FirstOrDefault(item => item.Heading.Parent is not null);
+            if (state is null)
+                break;
+            expanded.Add(state);
+            RestoreSection(state);
+        }
+        return expanded;
+    }
+
+    private void RestoreSections(IEnumerable<CollapsedSectionState> states)
+    {
+        _suppressEditorChange = true;
+        try
+        {
+            foreach (var state in states.Reverse())
+            {
+                if (state.Heading.Parent is null)
+                    continue;
+
+                var siblings = state.Heading.SiblingBlocks;
+                Block previous = state.Heading;
+                foreach (var block in state.Blocks)
+                {
+                    siblings.InsertAfter(previous, block);
+                    previous = block;
+                }
+
+                foreach (var block in state.Blocks)
+                    siblings.Remove(block);
+                siblings.InsertAfter(state.Heading, state.Placeholder);
+                state.Placeholder.Tag = state;
+                _collapsedSections[state.Heading] = state;
+            }
+        }
+        finally
+        {
+            _suppressEditorChange = false;
+        }
+    }
+
+    private void EditorBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var paragraph = EditorBox.GetPositionFromPoint(e.GetPosition(EditorBox), true)?.Paragraph;
+        if (paragraph?.Tag is not CollapsedSectionState state)
+            return;
+        RestoreSection(state);
+        e.Handled = true;
+    }
+
+    private void EditorBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        ExpandSectionsForEditing();
+
+    private void EditorBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var editsDocument = e.Key is Key.Back or Key.Delete or Key.Enter or Key.Tab ||
+                            Keyboard.Modifiers.HasFlag(ModifierKeys.Control) &&
+                            e.Key is Key.A or Key.V or Key.X or Key.Z or Key.Y;
+        if (editsDocument)
+            ExpandSectionsForEditing();
+    }
+
+    private void ExpandSectionsForEditing()
+    {
+        if (_collapsedSections.Count == 0)
+            return;
+        ExpandAllSections();
+        StatusText.Text = "Sections développées pour permettre la modification du texte.";
+    }
+
+    private void InsertEquation_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Window
+        {
+            Title = "Insérer une équation",
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (Brush)FindResource("WindowBrush"),
+            Foreground = (Brush)FindResource("TextBrush")
+        };
+        var content = new StackPanel { Margin = new Thickness(22) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Équation ou formule",
+            FontWeight = FontWeights.SemiBold
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "Saisis directement les symboles et exposants, par exemple : x² + y² = z²",
+            Foreground = (Brush)FindResource("MutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 10)
+        });
+        var formulaBox = new TextBox
+        {
+            FontFamily = new FontFamily("Cambria Math"),
+            FontSize = 18,
+            MinHeight = 42,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        content.Children.Add(formulaBox);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        actions.Children.Add(new Button
+        {
+            Content = "Annuler",
+            IsCancel = true,
+            Margin = new Thickness(0, 0, 8, 0)
+        });
+        var insert = new Button
+        {
+            Content = "Insérer",
+            IsDefault = true,
+            Style = (Style)FindResource("PrimaryButtonStyle")
+        };
+        insert.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(formulaBox.Text))
+            {
+                MessageBox.Show("Saisis une formule avant de l'insérer.", "Équation",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            dialog.DialogResult = true;
+        };
+        actions.Children.Add(insert);
+        content.Children.Add(actions);
+        dialog.Content = content;
+        if (dialog.ShowDialog() != true)
+            return;
+
+        EditorBox.Selection.Text = formulaBox.Text.Trim();
+        EditorBox.Selection.ApplyPropertyValue(TextElement.FontFamilyProperty, new FontFamily("Cambria Math"));
+        EditorBox.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 18d);
+        EditorBox.Focus();
+        MarkFormatted();
+    }
+
     private void Bold_Click(object sender, RoutedEventArgs e) => ToggleFormat(TextElement.FontWeightProperty, FontWeights.Bold, FontWeights.Normal);
     private void Italic_Click(object sender, RoutedEventArgs e) => ToggleFormat(TextElement.FontStyleProperty, FontStyles.Italic, FontStyles.Normal);
 
@@ -340,6 +703,7 @@ public partial class EditorWindow : UserControl
         var hasUnderline = value is TextDecorationCollection decorations && decorations.Any(item => item.Location == TextDecorationLocation.Underline);
         EditorBox.Selection.ApplyPropertyValue(Inline.TextDecorationsProperty, hasUnderline ? new TextDecorationCollection() : TextDecorations.Underline);
         EditorBox.Focus();
+        MarkFormatted();
     }
 
     private void Strike_Click(object sender, RoutedEventArgs e)
@@ -348,6 +712,7 @@ public partial class EditorWindow : UserControl
         var hasStrike = value is TextDecorationCollection decorations && decorations.Any(item => item.Location == TextDecorationLocation.Strikethrough);
         EditorBox.Selection.ApplyPropertyValue(Inline.TextDecorationsProperty, hasStrike ? new TextDecorationCollection() : TextDecorations.Strikethrough);
         EditorBox.Focus();
+        MarkFormatted();
     }
 
     private void ToggleFormat(DependencyProperty property, object enabled, object disabled)
@@ -355,6 +720,7 @@ public partial class EditorWindow : UserControl
         var current = EditorBox.Selection.GetPropertyValue(property);
         EditorBox.Selection.ApplyPropertyValue(property, Equals(current, enabled) ? disabled : enabled);
         EditorBox.Focus();
+        MarkFormatted();
     }
 
     private void Color_Click(object sender, RoutedEventArgs e) =>
@@ -470,6 +836,7 @@ public partial class EditorWindow : UserControl
         if (_loading) return;
         _editVersion++;
         _dirty = true;
+        _metadataSelectionDeferred = false;
         EditorHintText.Text = "Modifications en attente…";
         _autosave.Stop();
         _autosave.Start();
@@ -477,12 +844,19 @@ public partial class EditorWindow : UserControl
 
     private void Undo_Click(object sender, RoutedEventArgs e) => EditorBox.Undo();
     private void Redo_Click(object sender, RoutedEventArgs e) => EditorBox.Redo();
-    private void Left_Click(object sender, RoutedEventArgs e) => EditingCommands.AlignLeft.Execute(null, EditorBox);
-    private void Center_Click(object sender, RoutedEventArgs e) => EditingCommands.AlignCenter.Execute(null, EditorBox);
-    private void Right_Click(object sender, RoutedEventArgs e) => EditingCommands.AlignRight.Execute(null, EditorBox);
-    private void Justify_Click(object sender, RoutedEventArgs e) => EditingCommands.AlignJustify.Execute(null, EditorBox);
-    private void Bullet_Click(object sender, RoutedEventArgs e) => EditingCommands.ToggleBullets.Execute(null, EditorBox);
-    private void Number_Click(object sender, RoutedEventArgs e) => EditingCommands.ToggleNumbering.Execute(null, EditorBox);
+    private void Left_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.AlignLeft);
+    private void Center_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.AlignCenter);
+    private void Right_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.AlignRight);
+    private void Justify_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.AlignJustify);
+    private void Bullet_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.ToggleBullets);
+    private void Number_Click(object sender, RoutedEventArgs e) => ApplyEditingCommand(EditingCommands.ToggleNumbering);
+
+    private void ApplyEditingCommand(RoutedUICommand command)
+    {
+        command.Execute(null, EditorBox);
+        EditorBox.Focus();
+        MarkFormatted();
+    }
 
     private void InsertTableMenu_Click(object sender, RoutedEventArgs e) => OpenInsertMenu(sender);
 
