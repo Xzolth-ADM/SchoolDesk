@@ -12,6 +12,7 @@ public partial class SettingsWindow : UserControl
 {
     private readonly SubjectService _service = new();
     private readonly StartupService _startup = new();
+    private readonly AppearanceService _appearanceService = new();
     private readonly List<string> _subjects;
     private List<ScheduleEntry> _scheduleEntries = [];
     private bool _loadingSchedule;
@@ -19,6 +20,13 @@ public partial class SettingsWindow : UserControl
     public SettingsWindow()
     {
         InitializeComponent();
+        var appearance = AppearanceService.Current;
+        AppearanceThemeBox.SelectedItem = AppearanceThemeBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals((string)item.Tag, appearance.Theme, StringComparison.Ordinal));
+        AppearanceAccentBox.SelectedItem = AppearanceAccentBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals((string)item.Tag, appearance.Accent, StringComparison.Ordinal));
         _scheduleEntries = new ScheduleRepository().Entries.ToList();
         _subjects = _service.Load();
         var subjectsChanged = false;
@@ -289,8 +297,15 @@ public partial class SettingsWindow : UserControl
     {
         try
         {
+            if (AppearanceThemeBox.SelectedItem is not ComboBoxItem { Tag: string theme } ||
+                AppearanceAccentBox.SelectedItem is not ComboBoxItem { Tag: string accent })
+                throw new InvalidDataException("Choisis un thème et une couleur d’accent.");
+
+            var appearance = new AppearancePreferences { Theme = theme, Accent = accent };
+            _appearanceService.Save(appearance);
             _service.Save(_subjects);
             _startup.SetEnabled(StartupCheck.IsChecked == true);
+            AppearanceService.Apply(appearance);
             if (Window.GetWindow(this) is MainWindow main)
             {
                 main.RefreshSchedule();

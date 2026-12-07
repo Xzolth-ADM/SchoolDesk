@@ -4,6 +4,41 @@
              xmlns:icons="clr-namespace:SchoolDesk.Controls"
              Background="Transparent" Foreground="{StaticResource TextBrush}"
              KeyDown="Window_KeyDown">
+    <UserControl.Resources>
+        <Style x:Key="RibbonInsertButtonStyle" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource GlassButtonStyle}">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource HoverSurfaceBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.42" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,10 +47,10 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <DockPanel Margin="0,0,0,16">
+        <DockPanel LastChildFill="False" Margin="0,0,0,16">
             <StackPanel>
-                <TextBlock Text="Documents" FontSize="28" FontWeight="SemiBold" />
-                <TextBlock Text="Écrire et modifier des fichiers Word"
+                <TextBlock Text="Espace d’écriture" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="Tes documents SchoolDesk, écrits dans un format natif et lisible"
                            Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
             </StackPanel>
             <StackPanel x:Name="HeaderActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -27,7 +62,7 @@
                         <TextBlock Text="Nouveau" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button Click="Open_Click" Margin="0,0,8,0" ToolTip="Ouvrir un fichier DOCX (Ctrl+O)"
+                <Button Click="Open_Click" Margin="0,0,8,0" ToolTip="Ouvrir un document SchoolDesk ou importer un ancien DOCX (Ctrl+O)"
                         AutomationProperties.Name="Ouvrir un document">
                     <StackPanel Orientation="Horizontal">
                         <icons:SvgIcon Icon="open-folder" Width="16" Height="16"
@@ -38,189 +73,363 @@
                 <Button x:Name="SaveButton" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}"
                         ToolTip="Enregistrer le document (Ctrl+S)" AutomationProperties.Name="Enregistrer le document">
                     <StackPanel Orientation="Horizontal">
-                        <icons:SvgIcon Icon="save" Width="16" Height="16" Stroke="White" Margin="0,0,8,0" />
+                        <icons:SvgIcon Icon="save" Width="16" Height="16"
+                                       Stroke="{StaticResource PrimaryButtonForegroundBrush}" Margin="0,0,8,0" />
                         <TextBlock Text="Enregistrer" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </StackPanel>
         </DockPanel>
 
-        <Border x:Name="EditorToolbar" Grid.Row="1" Background="{StaticResource SubtleSurfaceBrush}"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                CornerRadius="5" Padding="8" Margin="0,0,0,14">
-            <TabControl x:Name="RibbonTabs" SelectedIndex="0">
+        <Border x:Name="EditorToolbar" Grid.Row="1" Style="{StaticResource GlassPanelStyle}"
+                Background="{StaticResource GlassSurfaceBrush}"
+                BorderBrush="{StaticResource GlassInnerHighlightBrush}" BorderThickness="1"
+                CornerRadius="18" Padding="8" Margin="0,0,0,14">
+            <TabControl x:Name="EditorRibbonTabs">
                 <TabItem Header="Accueil">
-                    <WrapPanel VerticalAlignment="Center" Margin="4">
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                    <Button Click="Undo_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Annuler" AutomationProperties.Name="Annuler">
-                        <icons:SvgIcon Icon="undo" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Redo_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Rétablir" AutomationProperties.Name="Rétablir">
-                        <icons:SvgIcon Icon="redo" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                </StackPanel>
-                <Border Width="1" Height="26" Background="{StaticResource BorderBrush}" Margin="0,5,8,5" />
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                    <ComboBox x:Name="StyleBox" Width="124" SelectedIndex="0"
-                              SelectionChanged="Style_Changed" Margin="0,0,4,0"
-                              ToolTip="Style du paragraphe">
-                        <ComboBoxItem Content="Texte normal" />
-                        <ComboBoxItem Content="Titre" />
-                        <ComboBoxItem Content="Titre 1" />
-                        <ComboBoxItem Content="Titre 2" />
-                        <ComboBoxItem Content="Titre 3" />
-                    </ComboBox>
-                    <ComboBox x:Name="FontBox" Width="138" SelectedIndex="0"
-                              SelectionChanged="Font_Changed" Margin="0,0,4,0"
-                              ToolTip="Police de caractères">
-                        <ComboBoxItem Content="Segoe UI" />
-                        <ComboBoxItem Content="Arial" />
-                        <ComboBoxItem Content="Calibri" />
-                        <ComboBoxItem Content="Times New Roman" />
-                        <ComboBoxItem Content="Georgia" />
-                    </ComboBox>
-                    <ComboBox x:Name="SizeBox" Width="68" SelectedIndex="2"
-                              SelectionChanged="Size_Changed" ToolTip="Taille en points">
-                        <ComboBoxItem Content="10" />
-                        <ComboBoxItem Content="11" />
-                        <ComboBoxItem Content="12" />
-                        <ComboBoxItem Content="14" />
-                        <ComboBoxItem Content="16" />
-                        <ComboBoxItem Content="18" />
-                        <ComboBoxItem Content="24" />
-                        <ComboBoxItem Content="36" />
-                    </ComboBox>
-                </StackPanel>
-                <Border Width="1" Height="26" Background="{StaticResource BorderBrush}" Margin="0,5,8,5" />
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                    <Button Click="Bold_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Gras" AutomationProperties.Name="Gras">
-                        <icons:SvgIcon Icon="bold" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Italic_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Italique" AutomationProperties.Name="Italique">
-                        <icons:SvgIcon Icon="italic" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Underline_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Souligné" AutomationProperties.Name="Souligné">
-                        <icons:SvgIcon Icon="underline" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Strike_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Barré" AutomationProperties.Name="Barré">
-                        <icons:SvgIcon Icon="strike" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                </StackPanel>
-                <Border Width="1" Height="26" Background="{StaticResource BorderBrush}" Margin="0,5,8,5" />
-
-                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
-                    <Button Click="Color_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Choisir la couleur du texte" AutomationProperties.Name="Couleur du texte">
-                        <icons:SvgIcon Icon="text-color" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Highlight_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Choisir le surlignage" AutomationProperties.Name="Surlignage">
-                        <icons:SvgIcon Icon="highlight" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                </StackPanel>
-                <Border Width="1" Height="26" Background="{StaticResource BorderBrush}" Margin="0,5,8,5" />
-
-                <StackPanel Orientation="Horizontal">
-                    <Button Click="Left_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Aligner à gauche" AutomationProperties.Name="Aligner à gauche">
-                        <icons:SvgIcon Icon="align-left" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Center_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Centrer" AutomationProperties.Name="Centrer">
-                        <icons:SvgIcon Icon="align-center" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Right_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Aligner à droite" AutomationProperties.Name="Aligner à droite">
-                        <icons:SvgIcon Icon="align-right" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Justify_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Justifier" AutomationProperties.Name="Justifier">
-                        <icons:SvgIcon Icon="align-justify" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Bullet_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Liste à puces" AutomationProperties.Name="Liste à puces">
-                        <icons:SvgIcon Icon="list-bullets" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                    <Button Click="Number_Click" Style="{StaticResource IconOnlyButtonStyle}"
-                            ToolTip="Liste numérotée" AutomationProperties.Name="Liste numérotée">
-                        <icons:SvgIcon Icon="list-numbered" Width="18" Height="18" Stroke="{StaticResource AccentBrush}" />
-                    </Button>
-                </StackPanel>
-                    </WrapPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal" Margin="2,5,2,2">
+                            <StackPanel Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Click="Undo_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Annuler (Ctrl+Z)" AutomationProperties.Name="Annuler">
+                                        <icons:SvgIcon Icon="undo" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Redo_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Rétablir (Ctrl+Y)" AutomationProperties.Name="Rétablir">
+                                        <icons:SvgIcon Icon="redo" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="Historique" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox x:Name="StyleBox" Width="122" SelectedIndex="0"
+                                              SelectionChanged="Style_Changed" Margin="0,0,5,0" ToolTip="Style du bloc">
+                                        <ComboBoxItem Content="Texte normal" />
+                                        <ComboBoxItem Content="Titre" />
+                                        <ComboBoxItem Content="Titre 1" />
+                                        <ComboBoxItem Content="Titre 2" />
+                                        <ComboBoxItem Content="Titre 3" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="FontBox" Width="130" SelectedIndex="0"
+                                              SelectionChanged="Font_Changed" Margin="0,0,5,0"
+                                              ToolTip="Police de caractères">
+                                        <ComboBoxItem Content="Segoe UI" />
+                                        <ComboBoxItem Content="Arial" />
+                                        <ComboBoxItem Content="Calibri" />
+                                        <ComboBoxItem Content="Times New Roman" />
+                                        <ComboBoxItem Content="Georgia" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="SizeBox" Width="62" SelectedIndex="2"
+                                              SelectionChanged="Size_Changed" ToolTip="Taille en points">
+                                        <ComboBoxItem Content="10" />
+                                        <ComboBoxItem Content="11" />
+                                        <ComboBoxItem Content="12" />
+                                        <ComboBoxItem Content="14" />
+                                        <ComboBoxItem Content="16" />
+                                        <ComboBoxItem Content="18" />
+                                        <ComboBoxItem Content="24" />
+                                        <ComboBoxItem Content="36" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Text="Style et police" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Click="Bold_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Gras" AutomationProperties.Name="Gras">
+                                        <icons:SvgIcon Icon="bold" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Italic_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Italique" AutomationProperties.Name="Italique">
+                                        <icons:SvgIcon Icon="italic" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Underline_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Souligné" AutomationProperties.Name="Souligné">
+                                        <icons:SvgIcon Icon="underline" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Strike_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Barré" AutomationProperties.Name="Barré">
+                                        <icons:SvgIcon Icon="strike" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Color_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Couleur du texte" AutomationProperties.Name="Couleur du texte">
+                                        <icons:SvgIcon Icon="text-color" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Highlight_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Surligner" AutomationProperties.Name="Surligner">
+                                        <icons:SvgIcon Icon="highlight" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="Caractères" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Click="Left_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Aligner à gauche" AutomationProperties.Name="Aligner à gauche">
+                                        <icons:SvgIcon Icon="align-left" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Center_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Centrer" AutomationProperties.Name="Centrer">
+                                        <icons:SvgIcon Icon="align-center" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Right_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Aligner à droite" AutomationProperties.Name="Aligner à droite">
+                                        <icons:SvgIcon Icon="align-right" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Justify_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Justifier" AutomationProperties.Name="Justifier">
+                                        <icons:SvgIcon Icon="align-justify" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Bullet_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Liste à puces" AutomationProperties.Name="Liste à puces">
+                                        <icons:SvgIcon Icon="list-bullets" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                    <Button Click="Number_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                            ToolTip="Liste numérotée" AutomationProperties.Name="Liste numérotée">
+                                        <icons:SvgIcon Icon="list-numbered" Width="17" Height="17" Stroke="{StaticResource AccentBrush}" />
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="Paragraphe" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel>
+                                <Button Click="ToggleSection_Click" Style="{StaticResource GlassIconButtonStyle}"
+                                        ToolTip="Replier ou développer la section du titre sélectionné"
+                                        AutomationProperties.Name="Replier ou développer la section">
+                                    <TextBlock Text="↕" FontSize="18" FontWeight="SemiBold" />
+                                </Button>
+                                <TextBlock Text="Sections" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem Header="Insertion">
-                    <WrapPanel VerticalAlignment="Center" Margin="4">
-                    <Button Click="InsertImage_Click" Margin="0,0,4,0"
-                            ToolTip="Insérer une image dans le document"
-                            AutomationProperties.Name="Insérer une image">
-                        <StackPanel Orientation="Horizontal">
-                            <icons:SvgIcon Icon="image" Width="18" Height="18"
-                                           Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
-                            <TextBlock Text="Image" VerticalAlignment="Center" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal" Margin="2,5,2,2">
+                            <StackPanel Margin="0,0,16,0">
+                                <Button x:Name="InsertBlockButton" Click="InsertBlockMenu_Click"
+                                        Style="{StaticResource RibbonInsertButtonStyle}" Padding="12,7"
+                                        ToolTip="Ajouter un bloc de texte, une image, un tableau ou une équation"
+                                        AutomationProperties.Name="Insérer un bloc">
+                                    <StackPanel Orientation="Horizontal">
+                                        <icons:SvgIcon Icon="document" Width="16" Height="16"
+                                                       Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                                        <TextBlock Text="+ Bloc" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Texte normal" Tag="Texte normal" Click="BlockStyle_Click" />
+                                            <MenuItem Header="Titre" Tag="Titre" Click="BlockStyle_Click" />
+                                            <MenuItem Header="Titre 1" Tag="Titre 1" Click="BlockStyle_Click" />
+                                            <MenuItem Header="Titre 2" Tag="Titre 2" Click="BlockStyle_Click" />
+                                            <MenuItem Header="Titre 3" Tag="Titre 3" Click="BlockStyle_Click" />
+                                            <Separator />
+                                            <MenuItem Header="Insérer une image…" Click="InsertImage_Click" />
+                                            <MenuItem Header="Tableau">
+                                                <MenuItem Header="2 × 2" Tag="2,2" Click="InsertTable_Click" />
+                                                <MenuItem Header="3 × 3" Tag="3,3" Click="InsertTable_Click" />
+                                                <MenuItem Header="4 × 4" Tag="4,4" Click="InsertTable_Click" />
+                                            </MenuItem>
+                                            <MenuItem Header="Équation…" Click="InsertEquation_Click" />
+                                            <MenuItem Header="Forme">
+                                                <MenuItem Header="Rectangle arrondi" Tag="roundRect" Click="InsertShape_Click" />
+                                                <MenuItem Header="Ellipse" Tag="ellipse" Click="InsertShape_Click" />
+                                                <MenuItem Header="Flèche" Tag="rightArrow" Click="InsertShape_Click" />
+                                                <MenuItem Header="Ligne" Tag="line" Click="InsertShape_Click" />
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                                <TextBlock Text="Bloc" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <Button Click="InsertImage_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Insérer une image dans le document"
+                                        AutomationProperties.Name="Insérer une image">
+                                    <StackPanel Orientation="Horizontal">
+                                        <icons:SvgIcon Icon="image" Width="16" Height="16"
+                                                       Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                                        <TextBlock Text="Image" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="Illustration" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0">
+                                <Button Click="InsertEquation_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Créer une équation avec fractions, puissances et symboles"
+                                        AutomationProperties.Name="Insérer une équation">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="∑" FontSize="18" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                                        <TextBlock Text="Équation" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="Mathématiques" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel>
+                                <Button Click="InsertTableMenu_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Insérer un tableau dans le document"
+                                        AutomationProperties.Name="Insérer un tableau">
+                                    <StackPanel Orientation="Horizontal">
+                                        <icons:SvgIcon Icon="table" Width="16" Height="16"
+                                                       Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                                        <TextBlock Text="Tableau" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="2 × 2" Tag="2,2" Click="InsertTable_Click" />
+                                            <MenuItem Header="3 × 3" Tag="3,3" Click="InsertTable_Click" />
+                                            <MenuItem Header="4 × 4" Tag="4,4" Click="InsertTable_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                                <TextBlock Text="Mise en page" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="16,0,0,0">
+                                <Button Click="InsertShapeMenu_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Insérer une forme dans le document"
+                                        AutomationProperties.Name="Insérer une forme">
+                                    <StackPanel Orientation="Horizontal">
+                                        <icons:SvgIcon Icon="shapes" Width="16" Height="16"
+                                                       Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
+                                        <TextBlock Text="Forme" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Rectangle arrondi" Tag="roundRect" Click="InsertShape_Click" />
+                                            <MenuItem Header="Ellipse" Tag="ellipse" Click="InsertShape_Click" />
+                                            <MenuItem Header="Flèche" Tag="rightArrow" Click="InsertShape_Click" />
+                                            <MenuItem Header="Ligne" Tag="line" Click="InsertShape_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                                <TextBlock Text="Illustration" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="16,0,0,0">
+                                <Button Click="InsertHyperlink_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Ajouter un lien à la sélection ou insérer l’adresse"
+                                        AutomationProperties.Name="Insérer un lien">
+                                    <TextBlock Text="Lien" VerticalAlignment="Center" />
+                                </Button>
+                                <TextBlock Text="Référence" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="16,0,0,0">
+                                <Button Click="InsertPageBreak_Click" Style="{StaticResource GlassButtonStyle}"
+                                        Padding="12,7" ToolTip="Commencer la suite du document sur une nouvelle page"
+                                        AutomationProperties.Name="Insérer un saut de page">
+                                    <TextBlock Text="Saut de page" VerticalAlignment="Center" />
+                                </Button>
+                                <TextBlock Text="Disposition" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,3,0,0" />
+                            </StackPanel>
                         </StackPanel>
-                    </Button>
-                    <Button Click="InsertTableMenu_Click" Margin="0,0,4,0"
-                            ToolTip="Insérer un tableau"
-                            AutomationProperties.Name="Insérer un tableau">
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="2 × 2" Tag="2,2" Click="InsertTable_Click" />
-                                <MenuItem Header="3 × 3" Tag="3,3" Click="InsertTable_Click" />
-                                <MenuItem Header="4 × 4" Tag="4,4" Click="InsertTable_Click" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
-                        <StackPanel Orientation="Horizontal">
-                            <icons:SvgIcon Icon="table" Width="18" Height="18"
-                                           Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
-                            <TextBlock Text="Tableau" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Click="InsertShapeMenu_Click"
-                            ToolTip="Insérer une forme"
-                            AutomationProperties.Name="Insérer une forme">
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="Rectangle" Tag="rectangle" Click="InsertShape_Click" />
-                                <MenuItem Header="Ellipse" Tag="ellipse" Click="InsertShape_Click" />
-                                <MenuItem Header="Flèche" Tag="arrow" Click="InsertShape_Click" />
-                                <MenuItem Header="Ligne" Tag="line" Click="InsertShape_Click" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
-                        <StackPanel Orientation="Horizontal">
-                            <icons:SvgIcon Icon="shapes" Width="18" Height="18"
-                                           Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
-                            <TextBlock Text="Forme" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Click="InsertEquation_Click" Margin="0,0,4,0"
-                            ToolTip="Insérer une équation ou une formule">
-                        <StackPanel Orientation="Horizontal">
-                            <icons:SvgIcon Icon="equation" Width="18" Height="18"
-                                           Stroke="{StaticResource AccentBrush}" Margin="0,0,7,0" />
-                            <TextBlock Text="Équation" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Click="ToggleSection_Click" Margin="0,0,4,0"
-                            ToolTip="Replier ou développer la section du titre sélectionné">
-                        <TextBlock Text="Replier le titre" VerticalAlignment="Center" />
-                    </Button>
-                    </WrapPanel>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem Header="Mise en page">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4">
-                        <TextBlock Text="Page A4" Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center" Margin="8,0,16,0" />
-                        <TextBlock Text="Marges standard · orientation portrait"
-                                   VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Margin="2,5,2,2">
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Format du papier" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" Margin="2,0,0,4" />
+                            <ComboBox x:Name="PageSizeBox" Width="170" SelectedIndex="0"
+                                      SelectionChanged="PageSize_Changed"
+                                      AutomationProperties.Name="Format de page">
+                                <ComboBoxItem Content="A4 · Portrait" Tag="a4-portrait" />
+                                <ComboBoxItem Content="A4 · Paysage" Tag="a4-landscape" />
+                                <ComboBoxItem Content="Lettre · Portrait" Tag="letter-portrait" />
+                                <ComboBoxItem Content="Personnalisé" Tag="custom" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Marges" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" Margin="2,0,0,4" />
+                            <ComboBox x:Name="PageMarginsBox" Width="150" SelectedIndex="1"
+                                      SelectionChanged="PageMargins_Changed"
+                                      AutomationProperties.Name="Marges de page">
+                                <ComboBoxItem Content="Étroit" Tag="narrow" />
+                                <ComboBoxItem Content="Normal" Tag="normal" />
+                                <ComboBoxItem Content="Large" Tag="wide" />
+                                <ComboBoxItem Content="Personnalisé" Tag="custom" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,2">
+                            <TextBlock Text="Le format et les marges sont enregistrés avec le document."
+                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                       MaxWidth="310" FontSize="12" Margin="2,0,0,4" />
+                        </StackPanel>
                     </StackPanel>
+                </TabItem>
+                <TabItem Header="Révision">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <Grid Margin="2,5,2,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Rechercher" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" Margin="2,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="SearchTermBox" Width="170" MinHeight="34"
+                                             ToolTip="Mot ou expression à rechercher"
+                                             AutomationProperties.Name="Texte recherché"
+                                             KeyDown="SearchTerm_KeyDown" />
+                                    <Button Click="FindNext_Click" Margin="5,0,0,0"
+                                            ToolTip="Sélectionner la prochaine occurrence (Entrée)">
+                                        <TextBlock Text="Suivant" />
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Remplacer par" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" Margin="2,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="ReplaceTextBox" Width="170" MinHeight="34"
+                                             ToolTip="Texte de remplacement"
+                                             AutomationProperties.Name="Texte de remplacement" />
+                                    <Button Click="ReplaceOne_Click" Margin="5,0,0,0"
+                                            ToolTip="Remplacer l’occurrence sélectionnée">
+                                        <TextBlock Text="Remplacer" />
+                                    </Button>
+                                    <Button Click="ReplaceAll_Click" Margin="5,0,0,0"
+                                            ToolTip="Remplacer toutes les occurrences">
+                                        <TextBlock Text="Tout" />
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Plan du document" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" Margin="2,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ComboBox x:Name="HeadingOutlineBox" Width="250"
+                                              SelectionChanged="HeadingOutline_Changed"
+                                              DisplayMemberPath="DisplayText"
+                                              ToolTip="Accéder directement à un titre"
+                                              AutomationProperties.Name="Plan du document" />
+                                    <CheckBox x:Name="SpellCheckToggle" Content="Vérifier l’orthographe"
+                                              IsChecked="True" Checked="SpellCheck_Changed"
+                                              Unchecked="SpellCheck_Changed"
+                                              VerticalAlignment="Center" Margin="12,0,0,0" />
+                                </StackPanel>
+                                <CheckBox x:Name="CaseSensitiveToggle" Content="Respecter la casse"
+                                          VerticalAlignment="Center" Margin="2,5,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
         </Border>
@@ -231,12 +440,11 @@
                 <ColumnDefinition Width="16" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="1" CornerRadius="5" Padding="14">
+            <Border Style="{StaticResource GlassPanelStyle}" CornerRadius="20" Padding="14">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="Classer le document" Foreground="{StaticResource MutedBrush}"
-                                   FontWeight="SemiBold" Margin="2,0,0,12" />
+                        <TextBlock Text="Bibliothèque" FontSize="18" FontWeight="SemiBold"
+                                   Margin="2,0,0,12" />
                         <TextBlock Text="Matière" Foreground="{StaticResource MutedBrush}" />
                         <ComboBox x:Name="SubjectBox" SelectionChanged="Metadata_Changed"
                                   Margin="0,5,0,12" />
@@ -248,57 +456,84 @@
                             <ComboBoxItem Content="Évaluation" />
                             <ComboBoxItem Content="DM" />
                         </ComboBox>
-                        <TextBlock Text="Nom du document" Foreground="{StaticResource MutedBrush}" />
-                        <TextBox x:Name="FileNameBox" Text="Nouveau document"
-                                 TextChanged="FileName_Changed" Margin="0,5,0,8" />
-                        <TextBlock Text="Mes documents" Foreground="{StaticResource TextBrush}"
-                                   FontWeight="SemiBold" Margin="2,14,0,6" />
+                        <TextBlock Text="La matière et la catégorie te seront demandées au premier enregistrement."
+                                   Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                   FontSize="11" Margin="2,0,2,10" />
+                        <TextBlock Text="Documents" Foreground="{StaticResource TextBrush}"
+                                   FontWeight="SemiBold" Margin="2,12,0,6" />
+                        <Grid Margin="0,0,0,8">
+                            <TextBox x:Name="DocumentSearchBox" TextChanged="DocumentSearch_Changed"
+                                     ToolTip="Rechercher dans les documents de cette matière"
+                                     AutomationProperties.Name="Rechercher un document" />
+                            <TextBlock x:Name="DocumentSearchPlaceholder" Text="Rechercher…"
+                                       Foreground="{StaticResource MutedBrush}" Margin="12,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False" />
+                        </Grid>
                     </StackPanel>
-                    <ListBox x:Name="FilesList" SelectionChanged="FilesList_Changed"
-                             BorderThickness="0" Background="Transparent">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="#F8F9FB" BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,3">
-                                    <DockPanel>
-                                        <icons:SvgIcon Icon="document" Width="17" Height="17"
-                                                       Stroke="{StaticResource AccentBrush}"
-                                                       Margin="0,0,8,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" />
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Grid>
+                        <ListBox x:Name="FilesList" SelectionChanged="FilesList_Changed"
+                                 BorderThickness="0" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource GlassSurfaceBrush}" BorderBrush="{StaticResource GlassInnerHighlightBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="9" Margin="0,3">
+                                        <DockPanel>
+                                            <icons:SvgIcon Icon="document" Width="17" Height="17"
+                                                           Stroke="{StaticResource AccentBrush}"
+                                                           Margin="0,0,8,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="EmptyDocumentsText"
+                                   Text="Aucun document pour cette matière et cette catégorie."
+                                   Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" VerticalAlignment="Top"
+                                   Margin="10,14" IsHitTestVisible="False" />
+                    </Grid>
                 </DockPanel>
             </Border>
 
-            <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}"
-                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                    CornerRadius="5" Padding="14">
+            <Border Grid.Column="2" Style="{StaticResource GlassPanelStyle}" CornerRadius="20" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <DockPanel Margin="6,0,6,12">
-                        <TextBlock x:Name="DocumentTitleText" Text="Nouveau document" FontSize="17"
-                                   FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock x:Name="EditorHintText" Text="DOCX · sauvegarde automatique"
-                                   Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right"
-                                   VerticalAlignment="Center" Margin="12,0,0,0" />
-                    </DockPanel>
-                    <Border Grid.Row="1" Background="{StaticResource SubtleSurfaceBrush}"
-                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                            CornerRadius="4" Padding="12">
-                        <RichTextBox x:Name="EditorBox" MaxWidth="816" HorizontalAlignment="Center"
-                                     Background="{StaticResource SurfaceBrush}" Foreground="{StaticResource TextBrush}"
-                                     BorderThickness="1" BorderBrush="{StaticResource BorderBrush}"
-                                     FontFamily="Segoe UI" FontSize="16" AcceptsTab="True"
+                    <Grid Margin="4,0,4,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBox x:Name="FileNameBox" Text="Nouveau document"
+                                 TextChanged="FileName_Changed" Background="Transparent"
+                                 BorderThickness="0" Padding="0" MinHeight="44"
+                                 FontSize="30" FontWeight="SemiBold"
+                                 AutomationProperties.Name="Titre du document"
+                                 ToolTip="Titre du document · la matière et la catégorie se règlent dans la bibliothèque" />
+                        <DockPanel Grid.Row="1" Margin="0,4,0,0">
+                            <TextBlock Text="Document de cours" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock x:Name="EditorHintText" Text="SchoolDesk Markup · enregistré automatiquement"
+                                       Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock x:Name="DocumentTitleText" Visibility="Collapsed" />
+                    </Grid>
+                    <Border Grid.Row="1" MaxWidth="1240" HorizontalAlignment="Stretch"
+                            Background="{StaticResource PaperBrush}"
+                            BorderBrush="{StaticResource GlassInnerHighlightBrush}" BorderThickness="1"
+                            CornerRadius="16" Padding="26">
+                        <RichTextBox x:Name="EditorBox" MaxWidth="1180" HorizontalAlignment="Stretch"
+                                     Background="Transparent" Foreground="{StaticResource PaperTextBrush}"
+                                     BorderThickness="0" FontFamily="Segoe UI" FontSize="16"
+                                     AcceptsTab="True" SpellCheck.IsEnabled="True" Language="fr-FR"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                     IsDocumentEnabled="True"
-                                     TextChanged="EditorBox_Changed" SizeChanged="EditorBox_SizeChanged"
+                                     IsDocumentEnabled="True" AutomationProperties.Name="Contenu du document"
+                                     TextChanged="EditorBox_Changed"
                                      MouseDoubleClick="EditorBox_MouseDoubleClick"
                                      PreviewTextInput="EditorBox_PreviewTextInput"
                                      PreviewKeyDown="EditorBox_PreviewKeyDown" />
@@ -307,8 +542,12 @@
             </Border>
         </Grid>
 
-        <DockPanel Grid.Row="3" Margin="2,12,2,0">
+        <DockPanel Grid.Row="3" LastChildFill="False" Margin="2,12,2,0">
             <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+            <TextBlock x:Name="WordCountText" Text="0 mot" Foreground="{StaticResource MutedBrush}"
+                       VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,16,0" />
+            <TextBlock x:Name="CharacterCountText" Text="0 caractère" Foreground="{StaticResource MutedBrush}"
+                       VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,16,0" />
             <Button Content="Tableau de bord" Width="130" DockPanel.Dock="Right" Click="Close_Click" />
         </DockPanel>
     </Grid>

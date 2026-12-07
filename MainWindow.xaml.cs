@@ -37,9 +37,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         _dashboardPage = PageHost.Content;
         ConfigureNavigation();
+        SetNavigationSelection(_currentPage);
         _scheduleRepository = new ScheduleRepository();
         _scheduler = new SchedulerService(_scheduleRepository, new WeekResolver());
         _timer.Tick += (_, _) => RefreshDashboard();
+        SourceInitialized += (_, _) => AppearanceService.SetNativeBackdropAvailable(
+            WindowBackdropService.TryApply(this, AppearanceService.Current.Theme == "Dark"));
         Loaded += (_, _) => { RefreshTaskCounters(); RefreshDashboard(); RefreshDashboardData(); _timer.Start(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Normal) RefreshDashboard(); };
     }
@@ -172,41 +175,56 @@ public partial class MainWindow : Window
     private void CollapseNav_Click(object sender, RoutedEventArgs e)
     {
         _navigationCollapsed = !_navigationCollapsed;
-        NavigationColumn.Width = new GridLength(_navigationCollapsed ? 82 : 238);
-        BrandMark.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        ApplyNavigationLayout();
+    }
+
+    private void ApplyNavigationLayout()
+    {
+        NavigationColumn.Width = new GridLength(_navigationCollapsed ? 82 : 264);
+        BrandMark.Visibility = Visibility.Visible;
         BrandTitle.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
         BrandSubtitle.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
         LocalDataText.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
         ReduceLabel.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
         CollapseNavButton.ToolTip = _navigationCollapsed ? "Développer la navigation" : "Réduire la navigation";
+        CollapseNavIcon.Icon = _navigationCollapsed ? "panel-expand" : "panel-collapse";
         AutomationProperties.SetName(
             CollapseNavButton,
             CollapseNavButton.ToolTip?.ToString() ?? "Réduire la navigation");
+        CollapseNavButton.HorizontalAlignment = _navigationCollapsed
+            ? HorizontalAlignment.Center
+            : HorizontalAlignment.Stretch;
+        CollapseNavButton.Width = _navigationCollapsed ? 44 : double.NaN;
         ReduceButton.HorizontalContentAlignment = _navigationCollapsed
             ? HorizontalAlignment.Center
             : HorizontalAlignment.Left;
-        ReduceButton.Padding = _navigationCollapsed ? new Thickness(8) : new Thickness(14, 10, 14, 10);
+        ReduceButton.Width = _navigationCollapsed ? 44 : double.NaN;
+        ReduceButton.Padding = new Thickness(0);
 
         foreach (var item in _navigation.Values)
         {
             item.Label.Visibility = _navigationCollapsed ? Visibility.Collapsed : Visibility.Visible;
-            item.Icon.Margin = _navigationCollapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+            item.Icon.Width = 20;
+            item.Icon.Height = 20;
+            item.Icon.Margin = _navigationCollapsed ? new Thickness(0) : new Thickness(0, 0, 10, 0);
             item.Button.HorizontalContentAlignment = _navigationCollapsed
                 ? HorizontalAlignment.Center
                 : HorizontalAlignment.Left;
-            item.Button.Padding = _navigationCollapsed ? new Thickness(8) : new Thickness(14, 10, 14, 10);
+            item.Button.Width = _navigationCollapsed ? 44 : double.NaN;
+            item.Button.Padding = new Thickness(0);
         }
     }
 
     private void ConfigureNavigation()
     {
-        AddNavigationItem(NavDashboard, "dashboard", "Tableau de bord", DashboardIcon, DashboardLabel);
+        AddNavigationItem(NavDashboard, "dashboard", "Tableau de bord");
         AddNavigationItem(NavAgenda, "calendar", "Agenda");
         AddNavigationItem(NavDocuments, "document", "Documents");
         AddNavigationItem(NavExplorer, "open-folder", "Explorateur");
         AddNavigationItem(NavGrades, "grades", "Relevé de notes");
         AddNavigationItem(NavNotes, "notes", "Notes rapides");
         AddNavigationItem(NavSettings, "settings", "Paramètres");
+        ApplyNavigationLayout();
     }
 
     private void AddNavigationItem(Button button, string iconName, string label, SvgIcon? icon = null, TextBlock? text = null)
@@ -214,8 +232,8 @@ public partial class MainWindow : Window
         icon ??= new SvgIcon
         {
             Icon = iconName,
-            Width = 18,
-            Height = 18,
+            Width = 22,
+            Height = 22,
             Stroke = (Brush)FindResource("MutedBrush"),
             Margin = new Thickness(0, 0, 12, 0)
         };
@@ -409,6 +427,7 @@ public partial class MainWindow : Window
 
     private void SetNavigationSelection(string page)
     {
+        BrandIcon.Icon = page == "editor" ? "document" : "app-mark";
         var selectedBackground = (Brush)FindResource("AccentSubtleBrush");
         var selectedForeground = (Brush)FindResource("AccentBrush");
         var inactiveForeground = (Brush)FindResource("MutedBrush");
@@ -435,6 +454,35 @@ public partial class MainWindow : Window
     }
 
     private void ReduceButton_Click(object sender, RoutedEventArgs e) => AskToMinimize();
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState.Minimized;
+
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private async void CloseWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage == "editor" && _pages.TryGetValue("editor", out var editorPage) &&
+            editorPage is EditorWindow editor && !await editor.PrepareToLeaveAsync())
+            return;
+        if (_currentPage == "notes" && _pages.TryGetValue("notes", out var notesPage) &&
+            notesPage is QuickNotesWindow notes)
+            notes.PrepareToLeave();
+        Close();
+    }
+
+    private void HeaderDrag_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is Button) return;
+        if (e.ClickCount == 2)
+        {
+            MaximizeWindow_Click(sender, e);
+            return;
+        }
+        if (WindowState == WindowState.Normal)
+            DragMove();
+    }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {

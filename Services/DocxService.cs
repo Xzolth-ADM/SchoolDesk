@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml.Linq;
+using SchoolDesk.Controls;
 
 namespace SchoolDesk.Services;
 
@@ -21,6 +22,7 @@ public sealed class DocxService
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private static readonly XNamespace Pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     private static readonly XNamespace Wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+    private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     private static readonly XNamespace ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private static readonly XNamespace PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const double DipsPerPoint = 96d / 72d;
@@ -101,7 +103,8 @@ public sealed class DocxService
             document.Descendants(W + "drawing").Any(drawing =>
             {
                 var blip = drawing.Descendants(A + "blip").FirstOrDefault();
-                if (blip is null) return true;
+                if (blip is null)
+                    return !drawing.Descendants(Wps + "wsp").Any(IsSupportedShape);
                 var relationshipId = (string?)blip.Attribute(R + "embed");
                 if (relationshipId is null || !images.ContainsKey(relationshipId)) return true;
                 return drawing.Descendants(A + "srcRect").Any(rectangle =>
@@ -117,7 +120,8 @@ public sealed class DocxService
             document.Descendants(W + "endnoteReference").Any() ||
             document.Descendants(W + "commentRangeStart").Any() ||
             document.Descendants(W + "commentRangeEnd").Any() ||
-            document.Descendants(Wps + "wsp").Any() ||
+            document.Descendants(Wps + "wsp").Any(shape => !IsSupportedShape(shape)) ||
+            document.Descendants(M + "oMath").Any(math => !MathExpressionService.IsSupportedOmml(math)) ||
             document.Descendants(Wps + "txbx").Any();
 
         return new DocxPackage(document, images, containsUnsupportedImages, containsUnsupportedBlocks);
@@ -230,6 +234,8 @@ public sealed class DocxService
             else if (child.Name == W + "hyperlink")
                 foreach (var run in child.Elements(W + "r"))
                     AddRun(paragraph, run, package, true);
+            else if (child.Name == M + "oMath")
+                paragraph.Inlines.Add(CreateImportedMath(child));
         }
         return paragraph;
     }
@@ -257,11 +263,34 @@ public sealed class DocxService
             else if (child.Name == W + "drawing")
             {
                 FlushText();
-                foreach (var drawing in child.Descendants(A + "blip"))
-                    AddImportedImage(paragraph, drawing, child, package);
+                var shapes = child.Descendants(Wps + "wsp").ToList();
+                if (shapes.Count > 0)
+                {
+                    foreach (var shape in shapes)
+                        if (IsSupportedShape(shape))
+                            AddImportedShape(paragraph, shape, child);
+                }
+                else
+                {
+                    foreach (var drawing in child.Descendants(A + "blip"))
+                        AddImportedImage(paragraph, drawing, child, package);
+                }
+            }
+            else if (child.Name == M + "oMath")
+            {
+                FlushText();
+                paragraph.Inlines.Add(CreateImportedMath(child));
             }
         }
         FlushText();
+    }
+
+    private static Inline CreateImportedMath(XElement math)
+    {
+        var formula = MathExpressionService.FromOmml(math);
+        return MathExpressionService.IsSupportedOmml(math)
+            ? new InlineUIContainer(new EquationInlineElement(formula))
+            : new Run(formula);
     }
 
     private static Inline CreateFormattedRun(string text, XElement? properties, bool hyperlink)
@@ -338,6 +367,74 @@ public sealed class DocxService
         };
         AutomationProperties.SetName(image, description);
         paragraph.Inlines.Add(new InlineUIContainer(image));
+    }
+
+    private static bool IsSupportedShape(XElement shape)
+    {
+        var properties = shape.Element(Wps + "spPr");
+        if (properties is null) return false;
+        var geometry = properties.Element(A + "prstGeom");
+        var preset = (string?)geometry?.Attribute("prst");
+        if (preset is not ("rect" or "roundRect" or "ellipse" or "rightArrow" or "line") ||
+            properties.Element(A + "custGeom") is not null ||
+            properties.Element(A + "xfrm")?.Attribute("rot") is { Value: not "0" } ||
+            shape.Descendants(A + "headEnd").Any() || shape.Descendants(A + "tailEnd").Any())
+            return false;
+
+        var fill = properties.Element(A + "solidFill");
+        var lineFill = properties.Element(A + "ln")?.Element(A + "solidFill");
+        var supportedFill = preset == "line"
+            ? fill is null || fill.Name == A + "noFill"
+            : fill?.Name == A + "solidFill";
+        return supportedFill &&
+               lineFill?.Name == A + "solidFill" &&
+               IsSupportedShapeColor(fill) && IsSupportedShapeColor(lineFill);
+    }
+
+    private static bool IsSupportedShapeColor(XElement? fill) =>
+        fill is null || fill.Name == A + "noFill" ||
+        fill.Name == A + "solidFill" &&
+        fill.Elements().Count() == 1 &&
+        fill.Element(A + "srgbClr")?.Attribute("val") is { } value &&
+        value.Value.Length == 6 && value.Value.All(Uri.IsHexDigit);
+
+    private static void AddImportedShape(Paragraph paragraph, XElement shape, XElement drawing)
+    {
+        var properties = shape.Element(Wps + "spPr")!;
+        var preset = (string)properties.Element(A + "prstGeom")!.Attribute("prst")!;
+        var extent = drawing.Descendants(Wp + "extent").FirstOrDefault();
+        var width = double.TryParse((string?)extent?.Attribute("cx"), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var cx) && double.IsFinite(cx) && cx > 0
+            ? cx / EmusPerDip
+            : 150;
+        var height = double.TryParse((string?)extent?.Attribute("cy"), System.Globalization.NumberStyles.Float,
+                         System.Globalization.CultureInfo.InvariantCulture, out var cy) && double.IsFinite(cy) && cy > 0
+            ? cy / EmusPerDip
+            : 66;
+        var scale = Math.Min(1, Math.Min(MaximumImageWidth / Math.Max(1, width), 720 / Math.Max(1, height)));
+        var fill = ReadShapeColor(properties.Element(A + "solidFill"), Color.FromRgb(62, 53, 89));
+        var strokeFill = properties.Element(A + "ln")?.Element(A + "solidFill");
+        var stroke = ReadShapeColor(strokeFill, Color.FromRgb(167, 139, 250));
+        var strokeWidth = double.TryParse((string?)properties.Element(A + "ln")?.Attribute("w"),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var emuWidth) &&
+                          double.IsFinite(emuWidth) && emuWidth > 0
+            ? emuWidth / EmusPerDip
+            : 2;
+        var element = new DocxShapeElement(preset, width * scale, height * scale, fill, stroke, strokeWidth);
+        AutomationProperties.SetName(element, $"{preset} · forme vectorielle");
+        paragraph.Inlines.Add(new InlineUIContainer(element)
+        {
+            BaselineAlignment = BaselineAlignment.Center
+        });
+    }
+
+    private static Color ReadShapeColor(XElement? fill, Color fallback)
+    {
+        var value = (string?)fill?.Element(A + "srgbClr")?.Attribute("val");
+        if (value is not { Length: 6 } || !value.All(Uri.IsHexDigit))
+            return fallback;
+        return Color.FromRgb(Convert.ToByte(value[..2], 16), Convert.ToByte(value[2..4], 16),
+            Convert.ToByte(value[4..6], 16));
     }
 
     private static Table ReadTable(XElement element, DocxPackage package)
@@ -630,6 +727,16 @@ public sealed class DocxService
             paragraph.Add(new XElement(W + "r", export.CreateDrawing(source, image.Width, image.Height, image.ToolTip?.ToString())));
             return;
         }
+        if (inline is InlineUIContainer { Child: DocxShapeElement shape })
+        {
+            paragraph.Add(new XElement(W + "r", export.CreateDrawing(shape)));
+            return;
+        }
+        if (inline is InlineUIContainer { Child: EquationInlineElement equation })
+        {
+            paragraph.Add(MathExpressionService.ToOmml(equation.Formula));
+            return;
+        }
         if (inline is Span span)
         {
             foreach (var child in span.Inlines)
@@ -761,6 +868,7 @@ public sealed class DocxService
 
             var encoded = EncodePng(source);
             var imageNumber = ++_imageNumber;
+            var drawingNumber = ++_drawingNumber;
             var relationshipId = $"rId{++_relationshipNumber}";
             var imagePath = $"media/image{imageNumber}.png";
             Images.Add((imagePath, encoded));
@@ -776,7 +884,7 @@ public sealed class DocxService
                     new XAttribute("distR", "0"),
                     new XElement(Wp + "extent", new XAttribute("cx", cx), new XAttribute("cy", cy)),
                     new XElement(Wp + "docPr",
-                        new XAttribute("id", imageNumber),
+                        new XAttribute("id", drawingNumber),
                         new XAttribute("name", alt),
                         new XAttribute("descr", alt)),
                     new XElement(Wp + "cNvGraphicFramePr",
@@ -799,6 +907,52 @@ public sealed class DocxService
                                         new XAttribute("prst", "rect"),
                                         new XElement(A + "avLst"))))))));
         }
+
+        private int _drawingNumber;
+
+        public XElement CreateDrawing(DocxShapeElement shape)
+        {
+            var drawingNumber = ++_drawingNumber;
+            var cx = ToEmu(shape.Width);
+            var cy = ToEmu(shape.Height);
+            var fill = new XElement(A + "solidFill",
+                new XElement(A + "srgbClr", new XAttribute("val", ColorToHex(shape.FillColor))));
+            var line = new XElement(A + "ln",
+                new XAttribute("w", ToEmu(shape.StrokeWidth)),
+                new XElement(A + "solidFill",
+                    new XElement(A + "srgbClr", new XAttribute("val", ColorToHex(shape.StrokeColor)))));
+            var shapeProperties = new XElement(Wps + "spPr",
+                new XElement(A + "xfrm",
+                    new XElement(A + "off", new XAttribute("x", "0"), new XAttribute("y", "0")),
+                    new XElement(A + "ext", new XAttribute("cx", cx), new XAttribute("cy", cy))),
+                new XElement(A + "prstGeom",
+                    new XAttribute("prst", shape.Preset),
+                    new XElement(A + "avLst")));
+            if (shape.Preset != "line")
+                shapeProperties.Add(fill);
+            shapeProperties.Add(line);
+
+            return new XElement(W + "drawing",
+                new XElement(Wp + "inline",
+                    new XAttribute("distT", "0"),
+                    new XAttribute("distB", "0"),
+                    new XAttribute("distL", "0"),
+                    new XAttribute("distR", "0"),
+                    new XElement(Wp + "extent", new XAttribute("cx", cx), new XAttribute("cy", cy)),
+                    new XElement(Wp + "docPr",
+                        new XAttribute("id", drawingNumber),
+                        new XAttribute("name", shape.ToolTip?.ToString() ?? "Forme"),
+                        new XAttribute("descr", shape.ToolTip?.ToString() ?? "Forme vectorielle")),
+                    new XElement(Wp + "cNvGraphicFramePr"),
+                    new XElement(A + "graphic",
+                        new XElement(A + "graphicData",
+                            new XAttribute("uri", Wps.NamespaceName),
+                            new XElement(Wps + "wsp",
+                                new XElement(Wps + "cNvSpPr"),
+                                shapeProperties)))));
+        }
+
+        private static string ColorToHex(Color color) => $"{color.R:X2}{color.G:X2}{color.B:X2}";
 
         private static byte[] EncodePng(BitmapSource source)
         {

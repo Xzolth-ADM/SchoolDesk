@@ -42,6 +42,12 @@ public partial class DocumentExplorerWindow : UserControl
 
     private void Search_Changed(object sender, TextChangedEventArgs e) => ApplyFilter();
 
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
     private void Sort_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (FilesList is not null)
@@ -53,10 +59,11 @@ public partial class DocumentExplorerWindow : UserControl
         if (FilesList is null || SubjectBox.SelectedItem is null || TypeBox.SelectedItem is null) return;
         var folder = _documents.GetSubjectFolder(SubjectBox.SelectedItem.ToString() ?? "", Type);
         FolderText.Text = folder;
+        FolderText.ToolTip = folder;
         try
         {
             Directory.CreateDirectory(folder);
-            _allFiles = Directory.GetFiles(folder, "*.docx")
+            _allFiles = _documents.EnumerateDocuments(folder)
                 .Select(path => new FileInfo(path))
                 .OrderByDescending(file => file.LastWriteTime)
                 .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -102,7 +109,7 @@ public partial class DocumentExplorerWindow : UserControl
             ? $"{files.Count} résultat(s) sur {_allFiles.Count}"
             : _allFiles.Count == 1 ? "1 document" : $"{_allFiles.Count} documents";
         EmptyText.Text = _allFiles.Count == 0
-            ? "Aucun document dans cette catégorie. Les fichiers DOCX enregistrés apparaîtront ici."
+            ? "Aucun document dans cette catégorie. Les fichiers SchoolDesk enregistrés apparaîtront ici."
             : "Aucun document ne correspond à cette recherche.";
         EmptyState.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateActions();

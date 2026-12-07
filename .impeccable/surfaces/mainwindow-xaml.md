@@ -7,20 +7,20 @@ related_targets: ["App.xaml","Views/AgendaWindow.xaml","Views/EditorWindow.xaml"
 
 ## Scope and mode
 
-The SchoolDesk application shell and its integrated pages. Operate: students should move quickly between school workflows.
+The application shell and its integrated school workflows. Operate: students should move between real schedule, task, grade, and document work with familiar desktop controls.
 
 ## Audience, job, and action
 
-Students checking today's timetable and next lesson, organizing dated tasks and marks, and creating or finding school documents. The primary action is to read the current school state, then navigate to the relevant workflow.
+Students checking the school day, managing assignments and marks, and creating or locating course documents. Their first action is to scan today's state, then choose the relevant sidebar destination.
 
 ## Content and constraints
 
-The dashboard uses the actual local timetable, week, task counts, next lesson, saved grades, and per-subject course shortcuts. The app is a Windows 11 WPF application; user data remains local, and all existing agenda, DOCX, notes, explorer, gradebook, and settings actions must remain available.
+Use the existing local schedule, tasks, marks, subjects, documents, and settings. Preserve Windows keyboard, accessibility, window management, and offline behavior. The shell and pages are WPF; Apple's SwiftUI framework and licensed assets are unavailable.
 
 ## Direction and memorable moment
 
-User-selected light, native Windows styling: opaque matte neutral surfaces, a restrained blue for current navigation and primary actions, compact rounded corners, and a collapsible left navigation rail that can reduce to icons without changing the selected page. On opening, the dashboard puts the date, school week, task counts, current event, and next lesson in one scan.
+Translate desktop SwiftUI and Liquid Glass conventions into WPF: inset-selected split navigation, a DWM-backed translucent material, bright inner rims, compact controls, and native Windows behavior. The dashboard keeps real school data readable; the editor pairs a searchable subject library with a centered document canvas, Home, Insert, Layout, and Review ribbon tabs, block insertion, document navigation, and familiar Word actions.
 
 ## Unresolved decisions
 
-None for this redesign.
+The target is a high-fidelity SwiftUI visual/interaction translation, not a pixel-identical SwiftUI runtime. Do not copy Apple's proprietary symbol artwork or claim the framework is present.

@@ -8,9 +8,35 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Text="Paramètres" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,20" />
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel MaxWidth="850" HorizontalAlignment="Left">
+        <TextBlock Text="Paramètres" FontSize="28" FontWeight="SemiBold"
+                   HorizontalAlignment="Center" Margin="0,0,0,20" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalContentAlignment="Center">
+            <StackPanel MaxWidth="850" HorizontalAlignment="Center">
+                <StackPanel Margin="0,0,0,18">
+                    <TextBlock Text="Apparence" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Choisis l’ambiance et la couleur d’accent de ton espace."
+                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="Thème" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="AppearanceThemeBox" Width="190">
+                                <ComboBoxItem Content="Sombre · Graphite" Tag="Dark" />
+                                <ComboBoxItem Content="Clair · Papier" Tag="Light" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,8">
+                            <TextBlock Text="Couleur d’accent" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="AppearanceAccentBox" Width="190">
+                                <ComboBoxItem Content="Violet" Tag="Violet" />
+                                <ComboBoxItem Content="Bleu" Tag="Blue" />
+                                <ComboBoxItem Content="Menthe" Tag="Mint" />
+                                <ComboBoxItem Content="Rose" Tag="Rose" />
+                            </ComboBox>
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+                <Separator Margin="0,2,0,18" />
                 <StackPanel Margin="0,0,0,18">
                     <TextBlock Text="Emploi du temps" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Text="Ajoute ton planning un créneau à la fois. Chaque modification est enregistrée immédiatement."
@@ -104,7 +130,7 @@
                     <TextBlock Text="Matières" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Text="Utilisées dans l’agenda et le classement des documents."
                                Foreground="{StaticResource MutedBrush}" Margin="0,5,0,12" />
-                    <DockPanel>
+                    <DockPanel LastChildFill="False">
                         <TextBox x:Name="NewSubjectBox" DockPanel.Dock="Left" Width="320" />
                         <Button Content="Ajouter" Click="Add_Click" Margin="8,0,0,0"
                                 Padding="14,5" />
@@ -118,11 +144,12 @@
                     <TextBlock Text="Démarrage de Windows" FontSize="18" FontWeight="SemiBold" />
                     <CheckBox x:Name="StartupCheck"
                               Content="Lancer SchoolDesk à l’ouverture de ma session Windows"
+                              Style="{StaticResource SwitchCheckBoxStyle}"
                               Margin="0,12,0,0" Foreground="{StaticResource TextBrush}" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        <DockPanel Grid.Row="2" Margin="0,14,0,0">
+        <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,14,0,0">
             <TextBlock x:Name="StatusText" Foreground="{StaticResource MutedBrush}"
                        VerticalAlignment="Center" />
             <Button Content="Annuler" Click="Close_Click" Width="110" Height="36"

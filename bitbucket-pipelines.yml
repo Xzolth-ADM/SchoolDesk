@@ -1,0 +1,12 @@
+
+image: node:24
+
+pipelines:
+  default:
+    - step:
+        name: Build and test
+        caches:
+          - node
+        script:
+          - npm install
+          - npm run build

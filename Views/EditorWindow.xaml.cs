@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using SchoolDesk.Controls;
 using SchoolDesk.Services;
 
 namespace SchoolDesk.Views;
@@ -18,16 +19,20 @@ public partial class EditorWindow : UserControl
 {
     private readonly SubjectService _subjects = new();
     private readonly DocumentService _documents = new();
-    private readonly DocxService _docx = new();
+    private readonly SdeskFormatService _format = new();
+    private readonly DocxService _legacyDocxImporter = new();
     private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _outlineRefresh = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly SemaphoreSlim _saveLock = new(1, 1);
     private readonly Dictionary<Paragraph, CollapsedSectionState> _collapsedSections = [];
+    private List<string> _documentFiles = [];
     private string? _currentPath;
     private bool _loading;
     private bool _dirty;
     private bool _suppressFileSelection;
     private bool _suppressEditorChange;
     private bool _metadataSelectionDeferred;
+    private bool _refreshingOutline;
     private int _editVersion;
     private const double MaxImageWidth = 560;
     private const double MaxImageHeight = 720;
@@ -49,6 +54,10 @@ public partial class EditorWindow : UserControl
         ("Orange", Brushes.Orange)
     ];
     private sealed record CollapsedSectionState(Paragraph Heading, Paragraph Placeholder, IReadOnlyList<Block> Blocks);
+    private sealed record HeadingOutlineEntry(Paragraph Paragraph, int Level, string Title)
+    {
+        public string DisplayText => $"{new string(' ', Math.Max(0, Level - 1) * 2)}{Title}";
+    }
 
     public EditorWindow()
     {
@@ -57,6 +66,14 @@ public partial class EditorWindow : UserControl
         SubjectBox.SelectedIndex = -1;
         TypeBox.SelectedIndex = -1;
         EditorBox.Document = CreateDocument();
+        SyncPageControls();
+        UpdateWordCount();
+        _outlineRefresh.Tick += (_, _) =>
+        {
+            _outlineRefresh.Stop();
+            RefreshHeadingOutline();
+        };
+        RefreshHeadingOutline();
         _autosave.Tick += async (_, _) =>
         {
             _autosave.Stop();
@@ -93,7 +110,7 @@ public partial class EditorWindow : UserControl
         FileNameBox.Text = "Nouveau document";
         EditorBox.Document = CreateDocument();
         _collapsedSections.Clear();
-        UpdatePageWidth();
+        SyncPageControls();
         _loading = false;
         _dirty = false;
         _autosave.Stop();
@@ -106,8 +123,8 @@ public partial class EditorWindow : UserControl
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "Documents Word (*.docx)|*.docx",
-            Title = "Ouvrir un document Word",
+            Filter = "Documents SchoolDesk (*.sdesk)|*.sdesk|Ancien document Word à importer (*.docx)|*.docx",
+            Title = "Ouvrir ou importer un document",
             CheckFileExists = true
         };
         if (dialog.ShowDialog() != true || !await ConfirmLeaveCurrentAsync()) return;
@@ -124,47 +141,70 @@ public partial class EditorWindow : UserControl
     {
         try
         {
+            var isLegacyDocx = Path.GetExtension(path).Equals(".docx", StringComparison.OrdinalIgnoreCase);
+            if (isLegacyDocx && MessageBox.Show(
+                    "Ce document Word sera importé comme contenu source. Il ne sera jamais modifié : toute sauvegarde créera un nouveau fichier SchoolDesk (.sdesk).\n\nContinuer ?",
+                    "Importer un ancien document",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information) != MessageBoxResult.Yes)
+                return false;
+
             StatusText.Text = "Ouverture du document…";
-            EditorHintText.Text = "Lecture du DOCX…";
-            var imported = await _docx.ImportAsync(path);
-            if (imported.ContainsUnsupportedImages || imported.ContainsUnsupportedBlocks)
+            EditorHintText.Text = isLegacyDocx ? "Import de l’ancien DOCX…" : "Lecture du document SchoolDesk…";
+            var imported = isLegacyDocx
+                ? await _legacyDocxImporter.ImportAsync(path)
+                : null;
+            var native = isLegacyDocx ? null : await _format.ImportAsync(path);
+            if (imported is { ContainsUnsupportedImages: true } or { ContainsUnsupportedBlocks: true })
             {
                 var content = imported.ContainsUnsupportedImages
                     ? "Ce document contient des images ou des formes Word qui ne peuvent pas être conservées par l'éditeur."
                     : "Ce document contient des blocs avancés qui ne peuvent pas être conservés par l'éditeur.";
                 var answer = MessageBox.Show(
-                    $"{content}\n\nSi vous le modifiez et l'enregistrez, le document original restera disponible dans le fichier .bak. Continuer quand même ?",
+                    $"{content}\n\nL’original ne sera pas modifié. Continuer l’import ?",
                     "Compatibilité DOCX limitée",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
                 if (answer != MessageBoxResult.Yes)
                 {
-                    EditorHintText.Text = "DOCX · sauvegarde automatique";
+                    EditorHintText.Text = "SchoolDesk Markup · sauvegarde automatique";
                     StatusText.Text = "Ouverture annulée ; le document original n'a pas été modifié.";
                     return false;
                 }
             }
             _loading = true;
-            EditorBox.Document = imported.Document;
-            UpdatePageWidth();
-            _currentPath = path;
-            FileNameBox.Text = Path.GetFileNameWithoutExtension(path);
+            EditorBox.Document = imported?.Document ?? native!.Document;
+            SyncPageControls();
+            _currentPath = isLegacyDocx ? null : path;
+            FileNameBox.Text = native?.Title ?? Path.GetFileNameWithoutExtension(path);
             _collapsedSections.Clear();
-            RestoreDocumentLocation(path);
+            if (native is not null)
+                SetDocumentMetadata(native.Subject, native.Category);
+            else
+                RestoreDocumentLocation(path);
             _loading = false;
             _dirty = false;
             _autosave.Stop();
             UpdateDocumentTitle();
-            StatusText.Text = "Document ouvert · " + Path.GetFileName(path);
+            if (isLegacyDocx)
+            {
+                EditorHintText.Text = "Ancien DOCX importé · la sauvegarde crée un fichier .sdesk";
+                StatusText.Text = "Import terminé · l’original Word reste inchangé";
+            }
+            else
+            {
+                EditorHintText.Text = "SchoolDesk Markup · enregistré";
+                StatusText.Text = "Document ouvert · " + Path.GetFileName(path);
+            }
             RefreshFiles();
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or UnauthorizedAccessException or ArgumentException or FormatException or NotSupportedException)
         {
             _loading = false;
-            EditorHintText.Text = "DOCX · sauvegarde automatique";
+            EditorHintText.Text = "SchoolDesk Markup · sauvegarde automatique";
             StatusText.Text = "Ouverture impossible";
-            MessageBox.Show($"Impossible d'ouvrir ce DOCX : {ex.Message}", "SchoolDesk", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Impossible d'ouvrir ce document : {ex.Message}", "SchoolDesk", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
@@ -209,12 +249,12 @@ public partial class EditorWindow : UserControl
 
             var path = EnsureDocumentPath();
             var version = _editVersion;
-            EditorHintText.Text = "Enregistrement…";
+            EditorHintText.Text = "Enregistrement SchoolDesk…";
             var expandedSections = ExpandAllSections();
             Task export;
             try
             {
-                export = _docx.ExportAsync(EditorBox.Document, path);
+                export = _format.ExportAsync(EditorBox.Document, path, FileNameBox.Text, Subject, Type);
             }
             finally
             {
@@ -222,7 +262,7 @@ public partial class EditorWindow : UserControl
             }
             await export;
             if (version == _editVersion) _dirty = false;
-            EditorHintText.Text = _dirty ? "Nouvelles modifications…" : "DOCX · enregistré";
+            EditorHintText.Text = _dirty ? "Nouvelles modifications…" : "SchoolDesk Markup · enregistré";
             StatusText.Text = showStatus
                 ? "Document enregistré · " + Path.GetFileName(path)
                 : $"Enregistré automatiquement · {DateTime.Now:HH:mm:ss}";
@@ -251,10 +291,10 @@ public partial class EditorWindow : UserControl
         var name = new string(raw.Select(character => invalid.Contains(character) ? '-' : character).ToArray()).Trim(' ', '.');
         if (string.IsNullOrWhiteSpace(name)) name = "Document";
         var folder = _documents.SubjectFolder(Subject, Type);
-        var path = Path.Combine(folder, name + ".docx");
+        var path = Path.Combine(folder, name + DocumentService.NativeExtension);
         var suffix = 1;
         while (File.Exists(path))
-            path = Path.Combine(folder, $"{name}-{suffix++}.docx");
+            path = Path.Combine(folder, $"{name}-{suffix++}{DocumentService.NativeExtension}");
         _currentPath = path;
         FileNameBox.Text = Path.GetFileNameWithoutExtension(path);
         UpdateDocumentTitle();
@@ -299,12 +339,12 @@ public partial class EditorWindow : UserControl
         FileNameBox.Text = "Nouveau document";
         EditorBox.Document = CreateDocument();
         _collapsedSections.Clear();
-        UpdatePageWidth();
+        SyncPageControls();
         _loading = false;
         _dirty = false;
         _autosave.Stop();
         UpdateDocumentTitle();
-        EditorHintText.Text = "DOCX · sauvegarde automatique";
+        EditorHintText.Text = "SchoolDesk Markup · sauvegarde automatique";
         StatusText.Text = "Document fermé avant sa suppression.";
         RefreshFiles();
         return true;
@@ -331,7 +371,7 @@ public partial class EditorWindow : UserControl
         _dirty = false;
         _metadataSelectionDeferred = false;
         _autosave.Stop();
-        UpdatePageWidth();
+        SyncPageControls();
         UpdateDocumentTitle();
         StatusText.Text = $"Nouveau cours en {subject} · choisis son nom à la première sauvegarde";
         RefreshFiles();
@@ -346,6 +386,9 @@ public partial class EditorWindow : UserControl
 
     private void EditorBox_Changed(object sender, TextChangedEventArgs e)
     {
+        UpdateWordCount();
+        _outlineRefresh.Stop();
+        _outlineRefresh.Start();
         if (_loading || _suppressEditorChange || !IsLoaded) return;
         _editVersion++;
         _dirty = true;
@@ -379,6 +422,356 @@ public partial class EditorWindow : UserControl
             DocumentTitleText.Text = string.IsNullOrWhiteSpace(FileNameBox.Text) ? "Nouveau document" : FileNameBox.Text;
     }
 
+    private void UpdateWordCount()
+    {
+        if (WordCountText is null || EditorBox?.Document is null) return;
+        var text = new TextRange(EditorBox.Document.ContentStart, EditorBox.Document.ContentEnd).Text;
+        var content = text.TrimEnd('\r', '\n', '\u2029');
+        var count = content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        WordCountText.Text = $"{count} {(count == 1 ? "mot" : "mots")}";
+        CharacterCountText.Text = $"{content.Length} {(content.Length == 1 ? "caractère" : "caractères")}";
+    }
+
+    private void SyncPageControls()
+    {
+        if (EditorBox?.Document is not { } document || PageSizeBox is null || PageMarginsBox is null)
+            return;
+
+        var pageSize = (document.PageWidth, document.PageHeight) switch
+        {
+            (var width, var height) when Math.Abs(width - 793.7) < 2 && Math.Abs(height - 1122.5) < 2 => "a4-portrait",
+            (var width, var height) when Math.Abs(width - 1122.5) < 2 && Math.Abs(height - 793.7) < 2 => "a4-landscape",
+            (var width, var height) when Math.Abs(width - 816) < 2 && Math.Abs(height - 1056) < 2 => "letter-portrait",
+            _ => "custom"
+        };
+        PageSizeBox.SelectedItem = PageSizeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), pageSize, StringComparison.Ordinal));
+
+        var padding = document.PagePadding;
+        var margins = padding.Left == padding.Top && padding.Left == padding.Right && padding.Left == padding.Bottom
+            ? padding.Left switch
+            {
+                < 72 => "narrow",
+                >= 120 => "wide",
+                >= 84 and <= 108 => "normal",
+                _ => "custom"
+            }
+            : "custom";
+        PageMarginsBox.SelectedItem = PageMarginsBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag?.ToString(), margins, StringComparison.Ordinal));
+    }
+
+    private void PageSize_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loading || PageSizeBox.SelectedItem is not ComboBoxItem { Tag: string size })
+            return;
+
+        (EditorBox.Document.PageWidth, EditorBox.Document.PageHeight) = size switch
+        {
+            "a4-portrait" => (793.7, 1122.5),
+            "a4-landscape" => (1122.5, 793.7),
+            "letter-portrait" => (816d, 1056d),
+            _ => (EditorBox.Document.PageWidth, EditorBox.Document.PageHeight)
+        };
+        if (size != "custom")
+            MarkFormatted();
+    }
+
+    private void PageMargins_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loading || PageMarginsBox.SelectedItem is not ComboBoxItem { Tag: string margins })
+            return;
+
+        var inset = margins switch
+        {
+            "narrow" => 48d,
+            "normal" => 96d,
+            "wide" => 144d,
+            _ => -1d
+        };
+        if (inset < 0)
+            return;
+
+        EditorBox.Document.PagePadding = new Thickness(inset);
+        MarkFormatted();
+    }
+
+    private void RefreshHeadingOutline()
+    {
+        if (HeadingOutlineBox is null || EditorBox?.Document is null)
+            return;
+
+        var selectedParagraph = (HeadingOutlineBox.SelectedItem as HeadingOutlineEntry)?.Paragraph;
+        var collapsed = ExpandAllSections();
+        try
+        {
+            var headings = RichTextSearchService.EnumerateParagraphs(EditorBox.Document)
+                .Where(paragraph => TryGetHeadingLevel(paragraph, out _))
+                .Select(paragraph =>
+                {
+                    TryGetHeadingLevel(paragraph, out var level);
+                    var title = new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text.Trim();
+                    return new HeadingOutlineEntry(paragraph, level, title);
+                })
+                .Where(heading => heading.Title.Length > 0)
+                .ToList();
+            _refreshingOutline = true;
+            try
+            {
+                HeadingOutlineBox.ItemsSource = headings;
+                HeadingOutlineBox.SelectedItem = headings.FirstOrDefault(heading => heading.Paragraph == selectedParagraph);
+            }
+            finally
+            {
+                _refreshingOutline = false;
+            }
+        }
+        finally
+        {
+            RestoreSections(collapsed);
+        }
+    }
+
+    private void HeadingOutline_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingOutline || HeadingOutlineBox.SelectedItem is not HeadingOutlineEntry heading)
+            return;
+
+        ExpandSectionsForEditing();
+        if (heading.Paragraph.Parent is null)
+            return;
+        EditorBox.CaretPosition = heading.Paragraph.ContentStart;
+        heading.Paragraph.BringIntoView();
+        EditorBox.Focus();
+        StatusText.Text = $"Titre sélectionné · {heading.Title}";
+    }
+
+    private void SpellCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (EditorBox is not null && SpellCheckToggle is not null)
+            SpellCheck.SetIsEnabled(EditorBox, SpellCheckToggle.IsChecked == true);
+    }
+
+    private void FindNext_Click(object sender, RoutedEventArgs e)
+    {
+        var query = SearchTermBox.Text;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            StatusText.Text = "Saisis un texte à rechercher.";
+            SearchTermBox.Focus();
+            return;
+        }
+
+        ExpandSectionsForEditing();
+        var matches = FindMatches(query);
+        if (matches.Count == 0)
+        {
+            StatusText.Text = $"Aucun résultat pour « {query} ».";
+            return;
+        }
+
+        var anchor = EditorBox.Selection.IsEmpty ? EditorBox.CaretPosition : EditorBox.Selection.End;
+        var match = matches.FirstOrDefault(item => item.Start.CompareTo(anchor) >= 0) ?? matches[0];
+        EditorBox.Selection.Select(match.Start, match.End);
+        EditorBox.Focus();
+        StatusText.Text = $"{matches.Count} occurrence(s) · résultat sélectionné";
+    }
+
+    private void ReplaceOne_Click(object sender, RoutedEventArgs e)
+    {
+        var query = SearchTermBox.Text;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            StatusText.Text = "Saisis un texte à rechercher.";
+            SearchTermBox.Focus();
+            return;
+        }
+
+        var comparison = CaseSensitiveToggle.IsChecked == true
+            ? StringComparison.CurrentCulture
+            : StringComparison.CurrentCultureIgnoreCase;
+        if (!EditorBox.Selection.IsEmpty &&
+            string.Equals(EditorBox.Selection.Text, query, comparison))
+        {
+            EditorBox.Selection.Text = ReplaceTextBox.Text;
+            MarkFormatted();
+        }
+        FindNext_Click(sender, e);
+    }
+
+    private void ReplaceAll_Click(object sender, RoutedEventArgs e)
+    {
+        var query = SearchTermBox.Text;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            StatusText.Text = "Saisis un texte à rechercher.";
+            SearchTermBox.Focus();
+            return;
+        }
+
+        ExpandSectionsForEditing();
+        var matches = FindMatches(query);
+        foreach (var match in matches.AsEnumerable().Reverse())
+            new TextRange(match.Start, match.End).Text = ReplaceTextBox.Text;
+
+        if (matches.Count > 0)
+            MarkFormatted();
+        StatusText.Text = matches.Count == 0
+            ? $"Aucun résultat pour « {query} »."
+            : $"{matches.Count} occurrence(s) remplacée(s).";
+    }
+
+    private void SearchTerm_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        e.Handled = true;
+        FindNext_Click(sender, e);
+    }
+
+    private IReadOnlyList<RichTextMatch> FindMatches(string query) =>
+        RichTextSearchService.FindAll(
+            EditorBox.Document,
+            query,
+            CaseSensitiveToggle.IsChecked == true
+                ? StringComparison.CurrentCulture
+                : StringComparison.CurrentCultureIgnoreCase);
+
+    private void InsertPageBreak_Click(object sender, RoutedEventArgs e)
+    {
+        ExpandSectionsForEditing();
+        if (EditorBox.CaretPosition.Paragraph is not Paragraph paragraph)
+        {
+            StatusText.Text = "Place le curseur dans un paragraphe avant d’insérer un saut de page.";
+            EditorBox.Focus();
+            return;
+        }
+
+        paragraph.BreakPageBefore = true;
+        MarkFormatted();
+        StatusText.Text = "Le paragraphe sélectionné commencera sur une nouvelle page.";
+    }
+
+    private void InsertHyperlink_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Window
+        {
+            Title = "Insérer un lien",
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 480,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (Brush)FindResource("WindowBrush"),
+            Foreground = (Brush)FindResource("TextBrush")
+        };
+        var content = new StackPanel { Margin = new Thickness(20) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Adresse du lien (https://, http:// ou mailto:)",
+            FontWeight = FontWeights.SemiBold
+        });
+        var addressBox = new TextBox
+        {
+            MinHeight = 38,
+            Margin = new Thickness(0, 7, 0, 12),
+            Text = "https://"
+        };
+        content.Children.Add(addressBox);
+        var validation = new TextBlock
+        {
+            Foreground = (Brush)FindResource("DangerBrush"),
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        content.Children.Add(validation);
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        buttons.Children.Add(new Button
+        {
+            Content = "Annuler",
+            IsCancel = true,
+            Margin = new Thickness(0, 0, 8, 0)
+        });
+        var insert = new Button
+        {
+            Content = "Insérer",
+            IsDefault = true,
+            Style = (Style)FindResource("PrimaryButtonStyle")
+        };
+        insert.Click += (_, _) =>
+        {
+            if (!TryParseWebOrMailUri(addressBox.Text, out _))
+            {
+                validation.Text = "Saisis une adresse http, https ou mailto valide.";
+                return;
+            }
+            dialog.DialogResult = true;
+        };
+        buttons.Children.Add(insert);
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        addressBox.Focus();
+        if (dialog.ShowDialog() != true ||
+            !TryParseWebOrMailUri(addressBox.Text, out var target))
+            return;
+
+        var displayText = EditorBox.Selection.IsEmpty
+            ? addressBox.Text.Trim()
+            : EditorBox.Selection.Text;
+        if (string.IsNullOrWhiteSpace(displayText))
+            displayText = target.AbsoluteUri;
+        if (!EditorBox.Selection.IsEmpty)
+            EditorBox.Selection.Text = string.Empty;
+
+        var hyperlink = new Hyperlink(new Run(displayText), EditorBox.CaretPosition)
+        {
+            NavigateUri = target,
+            Foreground = (Brush)FindResource("AccentBrush")
+        };
+        EditorBox.CaretPosition = hyperlink.ElementEnd;
+        EditorBox.Focus();
+        MarkFormatted();
+        StatusText.Text = "Lien ajouté · il sera conservé avec le document.";
+    }
+
+    private static bool TryParseWebOrMailUri(string value, out Uri uri)
+    {
+        if (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var parsed) &&
+            (parsed.Scheme switch
+            {
+                "http" or "https" => !string.IsNullOrWhiteSpace(parsed.Host),
+                "mailto" => !string.IsNullOrWhiteSpace(parsed.AbsolutePath),
+                _ => false
+            }))
+        {
+            uri = parsed;
+            return true;
+        }
+        uri = null!;
+        return false;
+    }
+
+    private void DocumentSearch_Changed(object sender, TextChangedEventArgs e) => ApplyFileFilter();
+
+    private void ApplyFileFilter()
+    {
+        if (FilesList is null) return;
+        var query = DocumentSearchBox.Text.Trim();
+        if (DocumentSearchPlaceholder is not null)
+            DocumentSearchPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _suppressFileSelection = true;
+        FilesList.ItemsSource = _documentFiles
+            .Where(name => query.Length == 0 || name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .ToList();
+        _suppressFileSelection = false;
+        if (EmptyDocumentsText is not null)
+            EmptyDocumentsText.Visibility = FilesList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RefreshFiles()
     {
         if (FilesList is null || SubjectBox.SelectedItem is null || TypeBox.SelectedItem is null) return;
@@ -386,15 +779,16 @@ public partial class EditorWindow : UserControl
         {
             var folder = _documents.GetSubjectFolder(Subject, Type);
             Directory.CreateDirectory(folder);
-            _suppressFileSelection = true;
-            FilesList.ItemsSource = Directory.GetFiles(folder, "*.docx")
-                .Select(Path.GetFileName)
+            _documentFiles = _documents.EnumerateDocuments(folder)
+                .Select(path => Path.GetFileName(path) ?? path)
                 .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
-            _suppressFileSelection = false;
+            ApplyFileFilter();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _documentFiles = [];
+            ApplyFileFilter();
             _suppressFileSelection = false;
             StatusText.Text = "Impossible d'afficher les documents : " + ex.Message;
         }
@@ -429,6 +823,20 @@ public partial class EditorWindow : UserControl
         SubjectBox.SelectedItem = parts[0];
         TypeBox.SelectedItem = TypeBox.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(item => string.Equals(item.Content?.ToString(), parts[1], StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SetDocumentMetadata(string subject, string category)
+    {
+        var subjects = GetAvailableSubjects();
+        if (!subjects.Contains(subject, StringComparer.CurrentCultureIgnoreCase))
+            subjects.Add(subject);
+        SubjectBox.ItemsSource = subjects;
+        SubjectBox.SelectedItem = subject;
+        TypeBox.SelectedItem = TypeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(
+                item.Content?.ToString(), category, StringComparison.OrdinalIgnoreCase));
+        if (SubjectBox.SelectedItem is null || TypeBox.SelectedItem is null)
+            throw new InvalidDataException("La matière ou la catégorie du document n’est pas reconnue.");
     }
 
     private List<string> GetAvailableSubjects() =>
@@ -593,6 +1001,20 @@ public partial class EditorWindow : UserControl
 
     private void EditorBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        var source = e.OriginalSource as DependencyObject;
+        while (source is not null)
+        {
+            if (source is EquationInlineElement equation)
+            {
+                ShowEquationDialog(equation);
+                e.Handled = true;
+                return;
+            }
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+
         var paragraph = EditorBox.GetPositionFromPoint(e.GetPosition(EditorBox), true)?.Paragraph;
         if (paragraph?.Tag is not CollapsedSectionState state)
             return;
@@ -620,14 +1042,27 @@ public partial class EditorWindow : UserControl
         StatusText.Text = "Sections développées pour permettre la modification du texte.";
     }
 
-    private void InsertEquation_Click(object sender, RoutedEventArgs e)
+    private void InsertEquation_Click(object sender, RoutedEventArgs e) => ShowEquationDialog();
+
+    private void InsertBlockMenu_Click(object sender, RoutedEventArgs e) => OpenInsertMenu(sender);
+
+    private void BlockStyle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string style }) return;
+        StyleBox.SelectedItem = StyleBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Content?.ToString(), style, StringComparison.Ordinal));
+        EditorBox.Focus();
+    }
+
+    private void ShowEquationDialog(EquationInlineElement? existing = null)
     {
         var dialog = new Window
         {
-            Title = "Insérer une équation",
+            Title = existing is null ? "Insérer une équation" : "Modifier l’équation",
             Owner = Window.GetWindow(this),
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 440,
+            Width = 520,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             Background = (Brush)FindResource("WindowBrush"),
@@ -641,7 +1076,7 @@ public partial class EditorWindow : UserControl
         });
         content.Children.Add(new TextBlock
         {
-            Text = "Saisis directement les symboles et exposants, par exemple : x² + y² = z²",
+            Text = "Écris une formule structurée : 1/2, x^2, x_i, √(x) ou \\frac{a+b}{c}.",
             Foreground = (Brush)FindResource("MutedBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 10)
@@ -654,6 +1089,31 @@ public partial class EditorWindow : UserControl
             Margin = new Thickness(0, 0, 0, 14)
         };
         content.Children.Add(formulaBox);
+        formulaBox.Text = existing?.Formula ?? "";
+        var preview = new Border
+        {
+            MinHeight = 72,
+            Padding = new Thickness(14),
+            Margin = new Thickness(0, 0, 0, 10),
+            Background = Brushes.White,
+            BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Child = new TextBlock
+            {
+                Text = "Aperçu de l’équation",
+                Foreground = (Brush)FindResource("MutedBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        content.Children.Add(preview);
+        var validationText = new TextBlock
+        {
+            Foreground = (Brush)FindResource("MutedBrush"),
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        content.Children.Add(validationText);
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -667,29 +1127,71 @@ public partial class EditorWindow : UserControl
         });
         var insert = new Button
         {
-            Content = "Insérer",
+            Content = existing is null ? "Insérer" : "Enregistrer",
             IsDefault = true,
+            IsEnabled = false,
             Style = (Style)FindResource("PrimaryButtonStyle")
         };
+        void UpdatePreview()
+        {
+            try
+            {
+                var visual = MathExpressionService.CreateVisual(formulaBox.Text);
+                preview.Child = new Viewbox
+                {
+                    Child = visual,
+                    Stretch = Stretch.None,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                validationText.Text = "Aperçu réel · les fractions et exposants restent modifiables.";
+                validationText.Foreground = (Brush)FindResource("MutedBrush");
+                insert.IsEnabled = true;
+            }
+            catch (FormatException error)
+            {
+                preview.Child = new TextBlock
+                {
+                    Text = "Saisis une formule prise en charge pour afficher l’aperçu.",
+                    Foreground = (Brush)FindResource("MutedBrush"),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                validationText.Text = error.Message;
+                validationText.Foreground = (Brush)FindResource("DangerBrush");
+                insert.IsEnabled = false;
+            }
+        }
+        formulaBox.TextChanged += (_, _) => UpdatePreview();
         insert.Click += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(formulaBox.Text))
-            {
-                MessageBox.Show("Saisis une formule avant de l'insérer.", "Équation",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
+            UpdatePreview();
+            if (!insert.IsEnabled) return;
             dialog.DialogResult = true;
         };
         actions.Children.Add(insert);
         content.Children.Add(actions);
         dialog.Content = content;
+        UpdatePreview();
         if (dialog.ShowDialog() != true)
             return;
 
-        EditorBox.Selection.Text = formulaBox.Text.Trim();
-        EditorBox.Selection.ApplyPropertyValue(TextElement.FontFamilyProperty, new FontFamily("Cambria Math"));
-        EditorBox.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 18d);
+        var equationElement = new EquationInlineElement(formulaBox.Text.Trim());
+        var existingContainer = existing?.Parent as InlineUIContainer ??
+                                (existing is null ? null : LogicalTreeHelper.GetParent(existing) as InlineUIContainer);
+        if (existingContainer is not null)
+        {
+            existingContainer.Child = equationElement;
+        }
+        else
+        {
+            if (!EditorBox.Selection.IsEmpty)
+                EditorBox.Selection.Text = string.Empty;
+            var container = new InlineUIContainer(equationElement, EditorBox.CaretPosition)
+            {
+                BaselineAlignment = BaselineAlignment.Center
+            };
+            EditorBox.CaretPosition = container.ElementEnd;
+        }
         EditorBox.Focus();
         MarkFormatted();
     }
@@ -840,6 +1342,8 @@ public partial class EditorWindow : UserControl
         EditorHintText.Text = "Modifications en attente…";
         _autosave.Stop();
         _autosave.Start();
+        _outlineRefresh.Stop();
+        _outlineRefresh.Start();
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e) => EditorBox.Undo();
@@ -931,7 +1435,7 @@ public partial class EditorWindow : UserControl
         {
             var image = await Task.Run(() => DecodeImage(dialog.FileName));
             InsertInlineImage(image, Path.GetFileName(dialog.FileName));
-            StatusText.Text = "Image insérée · elle sera intégrée au DOCX à l'enregistrement";
+            StatusText.Text = "Image insérée · elle sera intégrée au fichier .sdesk à l'enregistrement";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or FileFormatException)
         {
@@ -961,74 +1465,35 @@ public partial class EditorWindow : UserControl
     private void InsertShape_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { Tag: string shape }) return;
-        var source = DrawShape(shape);
-        var name = shape switch
+        var preset = shape switch
         {
-            "rectangle" => "Rectangle",
-            "ellipse" => "Ellipse",
-            "arrow" => "Flèche",
-            "line" => "Ligne",
-            _ => "Forme"
+            "rectangle" => "rect",
+            "arrow" => "rightArrow",
+            "ellipse" => "ellipse",
+            "line" => "line",
+            "roundRect" => "roundRect",
+            "rightArrow" => "rightArrow",
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Forme inconnue.")
         };
-        InsertInlineImage(source, name);
-        StatusText.Text = $"{name} insérée · forme intégrée au DOCX comme image";
-    }
-
-    private static BitmapSource DrawShape(string shape)
-    {
-        const int width = 480;
-        const int height = 180;
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen())
+        var name = preset switch
         {
-            var stroke = new Pen(new SolidColorBrush(Color.FromRgb(49, 90, 155)), 5);
-            stroke.Freeze();
-            var fill = new SolidColorBrush(Color.FromRgb(231, 237, 247));
-            fill.Freeze();
-            switch (shape)
-            {
-                case "rectangle":
-                    context.DrawRoundedRectangle(fill, stroke, new Rect(24, 24, width - 48, height - 48), 8, 8);
-                    break;
-                case "ellipse":
-                    context.DrawEllipse(fill, stroke, new Point(width / 2d, height / 2d), width / 2d - 24, height / 2d - 24);
-                    break;
-                case "arrow":
-                    var arrowLine = new Pen(new SolidColorBrush(Color.FromRgb(49, 90, 155)), 7)
-                    {
-                        StartLineCap = PenLineCap.Round,
-                        EndLineCap = PenLineCap.Round
-                    };
-                    arrowLine.Freeze();
-                    context.DrawLine(arrowLine, new Point(32, height / 2d), new Point(width - 62, height / 2d));
-                    var arrowHead = new StreamGeometry();
-                    using (var geometry = arrowHead.Open())
-                    {
-                        geometry.BeginFigure(new Point(width - 62, 24), true, true);
-                        geometry.LineTo(new Point(width - 24, height / 2d), true, false);
-                        geometry.LineTo(new Point(width - 62, height - 24), true, false);
-                    }
-                    arrowHead.Freeze();
-                    context.DrawGeometry(new SolidColorBrush(Color.FromRgb(49, 90, 155)), null, arrowHead);
-                    break;
-                case "line":
-                    var line = new Pen(new SolidColorBrush(Color.FromRgb(49, 90, 155)), 5)
-                    {
-                        StartLineCap = PenLineCap.Round,
-                        EndLineCap = PenLineCap.Round
-                    };
-                    line.Freeze();
-                    context.DrawLine(line, new Point(24, height / 2d), new Point(width - 24, height / 2d));
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(shape), shape, "Forme inconnue.");
-            }
-        }
-
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+            "ellipse" => "Ellipse",
+            "rightArrow" => "Flèche",
+            "line" => "Ligne",
+            "roundRect" => "Rectangle arrondi",
+            _ => "Rectangle"
+        };
+        var element = new DocxShapeElement(preset);
+        if (!EditorBox.Selection.IsEmpty)
+            EditorBox.Selection.Text = string.Empty;
+        var container = new InlineUIContainer(element, EditorBox.CaretPosition)
+        {
+            BaselineAlignment = BaselineAlignment.Center
+        };
+        EditorBox.CaretPosition = container.ElementEnd;
+        EditorBox.Focus();
+        MarkFormatted();
+        StatusText.Text = $"{name} insérée · forme vectorielle modifiable";
     }
 
     private void InsertInlineImage(BitmapSource source, string description)
@@ -1054,31 +1519,40 @@ public partial class EditorWindow : UserControl
         MarkFormatted();
     }
 
-    private void EditorBox_SizeChanged(object sender, SizeChangedEventArgs e) => UpdatePageWidth();
-
-    private void UpdatePageWidth()
-    {
-        if (EditorBox?.Document is null || EditorBox.ActualWidth <= 0) return;
-        EditorBox.Document.PageWidth = Math.Min(793.7, Math.Max(240, EditorBox.ActualWidth - 2));
-    }
-
     private async void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.Control) return;
-        if (e.Key == Key.S)
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
         {
             e.Handled = true;
             await SaveCurrentAsync(true);
         }
-        else if (e.Key == Key.N)
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
         {
             e.Handled = true;
             New_Click(sender, e);
         }
-        else if (e.Key == Key.O)
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
         {
             e.Handled = true;
             Open_Click(sender, e);
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
+        {
+            e.Handled = true;
+            EditorRibbonTabs.SelectedIndex = 3;
+            SearchTermBox.Focus();
+            SearchTermBox.SelectAll();
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.H)
+        {
+            e.Handled = true;
+            EditorRibbonTabs.SelectedIndex = 3;
+            ReplaceTextBox.Focus();
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            InsertPageBreak_Click(sender, e);
         }
     }
 }

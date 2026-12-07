@@ -10,28 +10,27 @@ Application scolaire native Windows 11 en C# / .NET 8 / WPF. Fonctionnement loca
 - Agenda organisé par journée, avec catégories Devoir, Évaluation, Cours et DM, matière, heure, description et état fait/pas fait.
 - Agenda filtrable par jour, semaine (lundi à dimanche) ou mois ; l'heure d'une tâche est facultative.
 - Liste des matières préremplies depuis l'emploi du temps, modifiable dans Paramètres. Retirer une matière ne supprime aucun fichier existant.
-- Espace documentaire classé par matière et catégorie.
-- Au premier enregistrement d'un nouveau DOCX, choix explicite du nom, de la matière et de la catégorie ; aucune matière n'est sélectionnée par défaut.
-- Accès rapide depuis le tableau de bord au dernier cours DOCX enregistré pour chaque matière, ou création d'un nouveau cours si aucun n'existe.
-- Explorateur des documents DOCX classés avec recherche, taille, date de modification et suppression réversible via la Corbeille Windows ; notes rapides locales avec sauvegarde automatique.
+- Espace documentaire natif classé par matière et catégorie, au format texte SchoolDesk Markup (`.sdesk`).
+- Au premier lancement, choix du dossier local où enregistrer les documents ; l’emplacement est mémorisé dans `%LOCALAPPDATA%\\SchoolDesk\\documents-location.json`.
+- Au premier enregistrement d'un document natif, choix explicite du nom, de la matière et de la catégorie ; aucune matière n'est sélectionnée par défaut.
+- Accès rapide depuis le tableau de bord au dernier cours enregistré pour chaque matière, ou création d'un nouveau cours si aucun n'existe.
+- Explorateur des documents SchoolDesk classés avec recherche, taille, date de modification et suppression réversible via la Corbeille Windows ; notes rapides locales avec sauvegarde automatique.
 - Agenda filtrable par matière, état et recherche, avec navigation par jour, semaine ou mois et signalement des échéances dépassées.
-- Éditeur WYSIWYG WPF avec ruban à onglets inspiré de Word, titres repliables, insertion de formules en texte mathématique, mise en forme, images, tableaux et formes simples.
-- Outils DOCX regroupés et identifiés par icônes SVG intégrées, avec raccourcis visibles, surface d’écriture lisible et tailles de police cohérentes entre l’éditeur WPF et Word.
-- Interface claire et épurée : surfaces mates, navigation latérale, contrôles cohérents et accent bleu discret.
+- Éditeur WYSIWYG WPF avec ruban Accueil, Insertion, Mise en page et Révision : formats A4 portrait/paysage et Lettre portrait, marges, recherche/remplacement, plan des titres, correcteur orthographique, liens, sauts de page, formules, images, tableaux et formes vectorielles.
+- Les fichiers `.sdesk` utilisent une syntaxe XML versionnée, lisible et documentée dans `FORMAT.md`; les images sont intégrées et les documents restent autonomes.
+- Interface Liquid Glass inspirée de SwiftUI, rendue avec des contrôles WPF natifs, une navigation latérale et des icônes SVG cohérentes.
 - Icône Windows fournie, utilisée pour l'exécutable et la fenêtre principale.
 - Navigation intégrée et réductible en mode icônes dans une fenêtre unique : tableau de bord, agenda, documents, explorateur, relevé de notes, notes et paramètres restent dans la zone principale.
 - Emploi du temps personnalisable pour chaque utilisateur depuis Paramètres ; le fichier personnel est conservé dans `%LOCALAPPDATA%\\SchoolDesk\\schedule.json` et n'est jamais partagé avec le dépôt.
 - Assistant de planning intégré aux paramètres : sélection du jour, de la semaine A/B, des horaires, de la matière, de la salle, du professeur et du type d’activité, créneau par créneau ; enregistrement local immédiat et refus des chevauchements.
 - Contraste renforcé pour les listes déroulantes et menus ; fond clair opaque sur toute la fenêtre maximisée.
-- Éditeur avec commandes de mise en forme regroupées et raccourcis Ctrl+N, Ctrl+O et Ctrl+S.
-- Ouverture DOCX asynchrone ; la structure du document est capturée avant l'écriture ZIP en arrière-plan, sans désactiver la saisie pendant l'enregistrement automatique.
+- Éditeur avec commandes de mise en forme regroupées et raccourcis Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F (recherche), Ctrl+H (remplacement) et Ctrl+Entrée (saut de page).
+- Enregistrement automatique différé des documents natifs, avec écriture du fichier en arrière-plan sans désactiver la saisie.
 - Journal des erreurs inattendues dans `%LOCALAPPDATA%\\SchoolDesk\\errors.log`.
-- Import/export des images intégrées au format PNG, JPEG ou autres formats décodés par WPF ; insertion de formes simples conservées comme images PNG dans le DOCX.
-- Avertissement à l'ouverture des formes Word complexes, zones de texte, SmartArt, notes, champs avancés et mises en page non prises en charge ; le document source est conservé dans un fichier `.bak` avant son premier remplacement.
-- Import/export DOCX local via les API intégrées de .NET, sans package NuGet.
-- Prise en charge des paragraphes, styles de titres Word, mises en forme de texte, alignements et tableaux simples.
+- Images intégrées en PNG, équations structurées, formes vectorielles, styles, listes et tableaux sont conservés dans le format natif.
+- Import facultatif d'anciens fichiers DOCX en lecture source; une sauvegarde crée un nouveau `.sdesk` sans modifier le fichier Word original.
 - Option de lancement à l'ouverture de session Windows, enregistrée dans la clé utilisateur HKCU, sans privilèges administrateur.
-- Agenda et paramètres stockés dans `%LOCALAPPDATA%\\SchoolDesk`; documents dans `Documents\\SchoolDesk`.
+- Agenda et paramètres stockés dans `%LOCALAPPDATA%\\SchoolDesk`; les documents sont conservés dans le dossier choisi au premier lancement.
 - Relevé de notes stocké dans `%LOCALAPPDATA%\\SchoolDesk\\grades.json`; les moyennes sont calculées à partir des barèmes et coefficients saisis.
 - Les fichiers JSON sauvegardés conservent une copie `.bak`; une donnée JSON illisible est préservée dans un fichier `.corrupt-*` et l'erreur est signalée au lieu d'afficher une liste vide.
 - Les nouvelles tâches conservent leurs dates de création et de modification ; les documents modifiés ont une copie `.bak`.
@@ -44,9 +43,9 @@ dotnet build -c Release
 dotnet run
 ```
 
-Aucun package NuGet externe n'est requis. Le traitement DOCX repose sur le format Open XML (archive ZIP et fichiers XML) avec les API intégrées de .NET.
+Aucun package NuGet externe n'est requis. La syntaxe et la structure de SchoolDesk Markup sont décrites dans `FORMAT.md`.
 
-Le test de non-régression vérifie l'aller-retour DOCX des titres Word, des images et des tableaux simples, ainsi que la persistance du relevé et le calcul des moyennes pondérées :
+Le test de non-régression vérifie l'aller-retour natif des titres, images, formes, équations et tableaux, l'import DOCX de compatibilité, ainsi que les données du planning et du relevé :
 
 ```powershell
 dotnet run --project Tests\DocxRoundTripSmoke\DocxRoundTripSmoke.csproj -c Release
@@ -81,5 +80,5 @@ Chaque entrée utilise les propriétés suivantes :
 
 Les horaires qui se chevauchent et les durées nulles ou négatives sont refusés. Un tableau vide `[]` est valide et affiche un message invitant à configurer le planning.
 
-## Limites DOCX
-SchoolDesk fournit un éditeur visuel WPF et un convertisseur DOCX local ciblant les éléments courants. Ce n'est pas un moteur de mise en page Word complet : les documents très complexes peuvent perdre des éléments lors de l'import/export. Conserver une copie du DOCX original avant de convertir un document important ou riche en objets intégrés.
+## Format natif
+Les nouveaux documents utilisent SchoolDesk Markup (`.sdesk`), un format XML texte versionné avec assets intégrés. Les anciens DOCX sont importés comme source de conversion; les originaux ne sont jamais modifiés. Le format natif évolue selon son propre schéma et ne dépend pas d'un moteur de mise en page Word.

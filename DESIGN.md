@@ -1,34 +1,45 @@
 ---
 name: SchoolDesk
-description: A calm, local workspace for the school day.
+description: A local school workspace with a Windows-native Liquid Glass-inspired shell and block-oriented document studio.
 colors:
-  primary: "#315A9B"
-  primary-hover: "#264B88"
-  primary-subtle: "#E7EDF7"
-  neutral-bg: "#F4F6F8"
-  surface: "#FFFFFF"
-  subtle-surface: "#F0F2F5"
-  text: "#20242A"
-  muted: "#5F6875"
-  border: "#D8DDE5"
+  primary: "#007AFF"
+  primary-dark: "#0A84FF"
+  primary-hover: "#006EE6"
+  neutral-bg: "#1C1C1E"
+  surface: "#222225"
+  subtle-surface: "#2C2C30"
+  elevated-surface: "#38383D"
+  glass-surface-dark: "#D2222225"
+  glass-surface-light: "#E0FDFDFF"
+  glass-rim-dark: "#55FFFFFF"
+  glass-rim-light: "#A0FFFFFF"
+  text: "#F5F5F7"
+  muted: "#B3B3B8"
+  border: "#3A3A3C"
+  light-neutral-bg: "#F2F2F7"
+  light-surface: "#FDFDFF"
+  light-text: "#1C1C1E"
+  light-muted: "#636366"
+  light-border: "#C6C6C8"
 typography:
   display:
-    fontFamily: "Segoe UI, sans-serif"
-    fontSize: "34px"
+    fontFamily: "Segoe UI Variable, Segoe UI, sans-serif"
+    fontSize: "32px"
     fontWeight: 600
   title:
-    fontFamily: "Segoe UI, sans-serif"
+    fontFamily: "Segoe UI Variable, Segoe UI, sans-serif"
     fontSize: "17px"
     fontWeight: 600
   body:
-    fontFamily: "Segoe UI, sans-serif"
+    fontFamily: "Segoe UI Variable, Segoe UI, sans-serif"
     fontSize: "13px"
     fontWeight: 400
 rounded:
-  row: "4px"
-  control: "5px"
+  row: "8px"
+  control: "9px"
+  panel: "16px"
 spacing:
-  xs: "5px"
+  xs: "4px"
   sm: "8px"
   md: "16px"
   lg: "24px"
@@ -36,130 +47,131 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "#FFFFFF"
+    textColor: "#101114"
     rounded: "{rounded.control}"
-    padding: "12px 8px"
+    padding: "12px 7px"
     height: "36px"
   button-secondary:
     backgroundColor: "{colors.subtle-surface}"
     textColor: "{colors.text}"
     rounded: "{rounded.control}"
-    padding: "12px 8px"
+    padding: "12px 7px"
     height: "36px"
   input-text:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.subtle-surface}"
     textColor: "{colors.text}"
-    padding: "9px 7px"
-    height: "36px"
+    rounded: "{rounded.control}"
+    padding: "12px 9px"
+    height: "40px"
   navigation-item:
     backgroundColor: "transparent"
-    textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    padding: "14px 10px"
-    height: "42px"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.row}"
+    padding: "10px 8px"
+    height: "38px"
   content-card:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.panel}"
 ---
 
 # Design System: SchoolDesk
 
 ## Overview
 
-**Creative North Star: "The Clear Study Desk"**
+**Creative North Star: The Liquid Glass Study Workspace.** SchoolDesk pairs the desktop SwiftUI grammar the user recognizes—split-view navigation, inset selection, compact toolbars, system-blue actions, grouped content, rounded controls, contextual menus, and switches—with layered translucent surfaces and Windows' native DWM backdrop. WPF, Segoe UI Variable, and original vector symbols keep the implementation local and native; this is not the SwiftUI runtime, SF Symbols, Apple's font, or a pixel-identical copy.
 
-SchoolDesk should feel like a clear, dependable place to check the school day and get work done. Its light Windows-native surfaces and French interface keep the application familiar and easy to scan, while a restrained blue marks the current location and the actions that matter.
-
-The interface uses opaque, matte surfaces and thin borders instead of decorative effects. Liquid Glass, translucency, and blur are rejected. The dashboard leads with today's real schedule and next lesson; the agenda and document tools remain integrated in the same application window.
+The interface is an operate-first workspace, not a showcase for blur. The native backdrop sits behind navigation and floating controls; the document remains a high-contrast white writing sheet. The editor combines a searchable subject library with Home, Insert, Layout, and Review ribbon tabs for writing, page setup, navigation, and search/replace while saving to the readable SchoolDesk Markup format. Dark/light appearance and local accent preferences remain available.
 
 **Key Characteristics:**
-- Light, matte Windows surfaces.
-- A restrained blue accent for active navigation and primary actions.
-- Clear hierarchy, compact controls, and modest corner rounding.
-- Local-first school information with no invented timetable entries.
+- Desktop split view with a persistent, collapsible, icon-and-label sidebar.
+- Quiet system grays, accessible blue selection/actions, translucent surfaces, and a restrained specular rim.
+- Consistent SwiftUI-like buttons, menus, text fields, pickers, toggles, and selected rows.
+- A searchable document library, continuous writing workspace, block insertion, and familiar Word formatting.
+- Existing local data and workflow behavior remain the source of all screen content.
 
 ## Colors
 
-Cool, quiet neutrals carry most of the interface; blue is reserved for navigation and primary actions.
+The palette mirrors adaptive system colors: cool neutral grays carry structure, while system blue is reserved for selection, focus, and primary actions.
 
 ### Primary
-- **School Blue** (#315A9B): Primary buttons, selected navigation, and time-sensitive schedule details.
-- **Deeper School Blue** (#264B88): Hover color for primary emphasis.
-- **Blue Wash** (#E7EDF7): Selected navigation and other subtle active surfaces.
+- **System Blue Light** (#007AFF): Active navigation, focus, primary controls, and actionable emphasis in light appearance.
+- **System Blue Dark** (#0A84FF): The corresponding dark-appearance accent.
 
 ### Neutral
-- **Window Mist** (#F4F6F8): Main application background.
-- **Paper White** (#FFFFFF): Content surfaces, inputs, and menus.
-- **Soft Slate** (#F0F2F5): Sidebar and secondary button surfaces.
-- **Ink** (#20242A): Main text and control labels.
-- **Slate Text** (#5F6875): Supporting text; maintains readable contrast on white.
-- **Cool Border** (#D8DDE5): Surface and control outlines.
+- **System Background Dark** (#1C1C1E): Main application background.
+- **Grouped Surface Dark** (#222225): Working panels and content groups.
+- **Secondary Surface Dark** (#2C2C30): Inputs, secondary controls, and nested surfaces.
+- **System Text Dark** (#F5F5F7): Primary text.
+- **System Gray Dark** (#B3B3B8): Supporting text; preserve at least 4.5:1 contrast.
+- **System Background Light** (#F2F2F7): Main light appearance background.
+- **Grouped Surface Light** (#FDFDFF): Main content panels.
+- **System Text Light** (#1C1C1E): Primary light text.
+- **System Gray Light** (#636366): Supporting light text.
+- **System Separator Dark / Light** (#3A3A3C / #C6C6C8): Fine control and group dividers.
 
-**The One Accent Rule.** Keep blue to active navigation, primary actions, and a small amount of schedule information; let neutral surfaces do the structural work.
+### Named Rules
+**The Material Has a Job Rule.** The DWM backdrop and translucent surfaces clarify navigation and floating controls; readable content stays stable and legible.
 
 ## Typography
 
-**Display Font:** Segoe UI (with sans-serif fallback)
+**Display Font:** Segoe UI Variable (with Segoe UI fallback)
 
-**Body Font:** Segoe UI (with sans-serif fallback)
+**Body Font:** Segoe UI Variable (with Segoe UI fallback)
 
-**Character:** Familiar Windows typography, using weight and size rather than decorative treatments to establish hierarchy.
+**Label Font:** Segoe UI Variable
+
+**Character:** Compact, native Windows system typography approximates SwiftUI's hierarchy without importing Apple's unavailable San Francisco font. Weight and size, not decorative casing, establish hierarchy.
 
 ### Hierarchy
-- **Display** (600, 34px): Dashboard lead and primary page heading.
-- **Title** (600, 17px): Panel titles and document titles.
-- **Body** (400, 13px): Navigation, supporting information, and form labels.
-- **Timer** (300, 54px): The remaining-time readout on the dashboard.
+- **Display** (600, 32px): Primary dashboard state.
+- **Title** (600, 17–24px): Screen and section headings.
+- **Body** (400, 13–15px): Reading and data-entry content.
+- **Label** (400–600, 11–13px): Navigation, timestamps, and supporting controls.
 
 ## Layout
 
-The maximized application uses a persistent 238px left navigation rail and a flexible content area. The dashboard's main content is capped at 1180px and arranged in two columns; integrated pages use a single working surface with clear gutters. Common spacing steps are 8px, 16px, 24px, and 32px, with 5px gaps for tight control groups.
+The shell uses a desktop split view: a 264px navigation column and a flexible detail area, with the column collapsing to 82px without changing the current page. Sidebar routes pair an original vector symbol with a concise French label; selection is an inset, rounded blue-tinted row. The main view presents real local data in grouped panels with a compact top toolbar. Editors and document workflows keep their existing task-specific structure.
+
+Use an 8px base rhythm, 14–16px panel insets, and clear separation between independent tasks. At narrow window widths, preserve the detail area's ability to scroll rather than compressing controls into unreadable columns.
 
 ## Elevation & Depth
 
-The system is flat by default and uses no shadows. Depth comes from opaque tonal surfaces, thin neutral borders, and spacing between working areas. Focus is communicated by a stronger accent border rather than elevation.
-
-**The Flat Surface Rule.** Do not add a shadow, blur, or translucent layer to simulate depth.
+Tonal layering does most of the work. On supported Windows 11 builds, the DWM transient-window backdrop shows through the root and glass surfaces; when unavailable, the palette switches to opaque high-contrast colors. Glass panels use a restrained 26px blur-radius, 6px offset shadow with a bright inner rim. Use the material on navigation, toolbars, and grouped surfaces, never as a substitute for readable document content.
 
 ## Shapes
 
-Keep the geometry restrained: 5px corners for buttons and main surfaces, 4px for nested agenda rows, and square-edged text fields. Use thin borders to define surfaces; avoid pill-shaped controls and oversized rounding.
+Rows and controls use 8–9px corners, grouped work surfaces use 16px corners, and icon-only actions use a circular hit target. Borders are thin and neutral. Avoid turning every control into a capsule or every section into a nested card.
 
 ## Components
 
 ### Buttons
-- **Shape:** Modestly rounded, 5px.
-- **Primary:** School Blue with white text, 12px horizontal and 8px vertical padding, 36px minimum height.
-- **Secondary:** Soft Slate with Ink text and a Cool Border outline.
-- **Hover / Focus:** Hover reduces opacity and slightly strengthens the outline; keyboard focus strengthens the outline, using blue for the focus border.
-
-### Cards / Containers
-- **Corner Style:** 5px for main surfaces; 4px for nested agenda rows.
-- **Background:** Paper White on the Window Mist background.
-- **Shadow Strategy:** None; separate surfaces with a 1px border and spacing.
-- **Internal Padding:** 14–18px for working panels; larger dashboard panels use 30–38px.
-
-### Inputs / Fields
-- **Style:** Paper White, Cool Border, square corners, and 9px by 7px internal padding.
-- **Focus:** 2px School Blue border.
-- **Disabled:** Reduced opacity; retain legible text and the control's layout.
+- **Shape:** Rounded rectangle (9px); icon-only actions use a 36px circular target.
+- **Primary:** System blue fill with a contrast-selected foreground, 12×7px padding, and 36px minimum height.
+- **Secondary:** Neutral grouped fill with a quiet separator.
+- **Hover / Focus:** Surface lift on pointer hover; visible blue keyboard focus; pressed and disabled states remain distinct.
 
 ### Navigation
-- **Style:** Fixed left rail, 238px wide, on Soft Slate.
-- **Default:** Transparent button surface with left-aligned text.
-- **Active:** Blue text on Blue Wash.
-- **Selection:** The current page is represented persistently; navigation stays inside the main application window.
+- **Shape:** 38px row with 8px corners inside the split-view sidebar.
+- **Selected:** Blue-tinted surface and blue icon/label; selection persists while the sidebar is collapsed.
+- **Collapsed:** Centered original SVG symbols with accessible tooltips and labels exposed to assistive technology.
+
+### Fields, Pickers, and Menus
+- **Fields:** 40px minimum height, 9px corners, system surface, and a visible focus edge.
+- **Pickers:** Rounded trigger and compact elevated popup using the adaptive palette.
+- **Menus:** Quiet neutral popup, rounded item hover, legible disabled state, and keyboard navigation.
+- **Toggles:** Preference booleans use a switch-shaped control; task completion remains a check control.
+
+### Content Groups
+- **Shape:** 16px corners, thin separator, and balanced inset.
+- **Behavior:** Use real schedule, grade, task, and document data; keep empty and failure states explicit.
+- **Document canvas:** Remains a white, readable paper surface with dark text in either app appearance.
+- **Document studio:** A searchable subject library sits beside a centered writing sheet; the title is editable in place, formatting, insertion, page setup, and review commands are grouped in ribbon tabs, and the Insert tab exposes images, tables, equations, links, and shapes.
 
 ## Do's and Don'ts
 
-### Do:
-- **Do** use opaque matte surfaces and thin neutral borders to define working areas.
-- **Do** reserve School Blue for active navigation, primary actions, and restrained schedule emphasis.
-- **Do** keep page workflows integrated in the main window.
-- **Do** preserve real local timetable data and clearly present an empty schedule when none is configured.
-
-### Don't:
-- **Don't** use Liquid Glass, decorative translucency, blur, or shadow effects.
-- **Don't** use low-contrast text on colored or selected surfaces.
-- **Don't** add oversized rounded cards or pill-shaped controls.
-- **Don't** invent timetable entries to fill empty states.
+- Do use original vector symbols, concise labels, and predictable selection.
+- Do preserve Windows keyboard behavior, accessibility names, window controls, and local-only data.
+- Do keep user customization, native document editing behavior, and autosave off the typing path.
+- Do not claim pixel-identical SwiftUI rendering or use Apple's unavailable framework, font, or symbol assets.
+- Do not use glass to obscure working content or add gradients as a substitute for the native backdrop.
+- Do not invent timetable entries, marks, document contents, or capabilities.
