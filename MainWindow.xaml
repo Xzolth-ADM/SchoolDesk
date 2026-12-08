@@ -1,65 +1,102 @@
 <Window x:Class="SchoolDesk.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SchoolDesk" Icon="/Assets/image_1_.ico" WindowStyle="None" WindowState="Maximized"
-        Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
-        KeyDown="Window_KeyDown">
-    <!-- THESIS: Make the next school task obvious; refuse decorative glass and repeated navigation.
-         OWN-WORLD: Matte Windows neutrals, a restrained blue accent, Segoe UI, 5px control corners.
-         STORY: Read today's state, check the next lesson, and move to one school workflow.
-         FIRST VIEWPORT: Fixed left navigation; date and task counts above a two-column dashboard.
-         FORM: User-pinned light native Windows direction; the app's pages share one flat surface system. -->
-    <Grid Background="{StaticResource WindowBrush}">
+        xmlns:icons="clr-namespace:SchoolDesk.Controls"
+        Title="SchoolDesk" Icon="/Assets/image_1_.ico" WindowStyle="None" ResizeMode="CanResize"
+        WindowState="Maximized" Background="Transparent"
+        Foreground="{StaticResource TextBrush}" KeyDown="Window_KeyDown">
+    <!--
+      THESIS: Put the real school day inside a layered glass workspace, then let document work flow between Notion-like blocks and familiar formatting tools.
+      OWN-WORLD: Windows DWM backdrop, translucent graphite surfaces, bright inner rims, system blue, Segoe UI Variable, and original vector symbols.
+      STORY: Scan the day, navigate the split view, and write in a searchable, subject-aware document studio without losing local data.
+      FIRST VIEWPORT: A 264px inset-selected sidebar and compact date toolbar frame real schedule, task, grade, and subject panels; the editor keeps a library beside a centered writing sheet.
+      FORM: User-pinned desktop SwiftUI and Liquid Glass conventions translated into WPF; native backdrop fallback, keyboard, accessibility, and window behavior remain Windows-native.
+    -->
+    <Grid x:Name="ShellBackground" Background="{StaticResource WindowBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="238" />
+            <ColumnDefinition x:Name="NavigationColumn" Width="264" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Background="{StaticResource SubtleSurfaceBrush}"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
-            <Grid Margin="20,24,16,20">
+        <Border x:Name="NavigationRail" Grid.Column="0" Margin="12,14,8,14"
+                Background="{StaticResource NavigationGlassBrush}"
+                BorderBrush="{StaticResource GlassInnerHighlightBrush}" BorderThickness="1" CornerRadius="18">
+            <Border.Effect>
+                <DropShadowEffect Color="#66000000" BlurRadius="18" ShadowDepth="3" Opacity="0.16" />
+            </Border.Effect>
+            <Grid Margin="8,12,8,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="18" />
+                    <RowDefinition Height="16" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel>
-                    <TextBlock Text="SchoolDesk" FontSize="23" FontWeight="SemiBold" />
-                    <TextBlock Text="Espace scolaire" Foreground="{StaticResource MutedBrush}"
-                               FontSize="13" Margin="0,3,0,0" />
+                <DockPanel LastChildFill="True" Margin="4,0,4,0">
+                    <Border x:Name="BrandMark" Width="36" Height="36" CornerRadius="12"
+                            Background="{StaticResource AccentSubtleBrush}" VerticalAlignment="Center"
+                            Margin="0,0,11,0">
+                    <icons:SvgIcon x:Name="BrandIcon" Icon="app-mark" Width="24" Height="24"
+                                       Stroke="{StaticResource AccentBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="BrandTitle" Text="SchoolDesk" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock x:Name="BrandSubtitle" Text="Espace scolaire"
+                                   Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+
+                <StackPanel x:Name="NavigationItems" Grid.Row="2">
+                    <Button x:Name="NavDashboard" Click="Dashboard_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavAgenda" Click="OpenAgenda_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavDocuments" Click="OpenEditor_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavExplorer" Click="OpenExplorer_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavGrades" Click="OpenGrades_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavNotes" Click="OpenNotes_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                    <Button x:Name="NavSettings" Click="OpenSettings_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch" />
                 </StackPanel>
-                <StackPanel Grid.Row="2">
-                    <Button x:Name="NavDashboard" Content="Tableau de bord" Click="Dashboard_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Foreground="{StaticResource AccentBrush}"
-                            Background="{StaticResource AccentSubtleBrush}" Margin="0,0,0,5" />
-                    <Button x:Name="NavAgenda" Content="Agenda" Click="OpenAgenda_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Margin="0,0,0,5" />
-                    <Button x:Name="NavDocuments" Content="Documents" Click="OpenEditor_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Margin="0,0,0,5" />
-                    <Button x:Name="NavExplorer" Content="Explorateur" Click="OpenExplorer_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Margin="0,0,0,5" />
-                    <Button x:Name="NavNotes" Content="Notes rapides" Click="OpenNotes_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Margin="0,0,0,5" />
-                    <Button x:Name="NavSettings" Content="Paramètres" Click="OpenSettings_Click"
-                            Style="{StaticResource NavigationButtonStyle}" Margin="0,0,0,5" />
-                </StackPanel>
+
                 <StackPanel Grid.Row="3">
-                    <TextBlock Text="Données conservées sur cet appareil"
-                               Foreground="{StaticResource MutedBrush}" FontSize="12"
-                               TextWrapping="Wrap" Margin="4,0,4,12" />
-                    <Button Content="Réduire SchoolDesk" Click="ReduceButton_Click"
-                            Style="{StaticResource NavigationButtonStyle}" />
+                    <Border Background="{StaticResource BorderBrush}" Height="1" Margin="4,0,4,10" />
+                    <TextBlock x:Name="LocalDataText" Text="Données gardées sur cet appareil"
+                               Foreground="{StaticResource MutedBrush}" FontSize="11"
+                               TextWrapping="Wrap" Margin="6,0,6,9" />
+                    <Button x:Name="CollapseNavButton" Click="CollapseNav_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch"
+                            ToolTip="Réduire la navigation" AutomationProperties.Name="Réduire la navigation"
+                            Margin="0,0,0,4">
+                        <icons:SvgIcon x:Name="CollapseNavIcon" Icon="panel-collapse" Width="21" Height="21"
+                                       Stroke="{StaticResource MutedBrush}" />
+                    </Button>
+                    <Button x:Name="ReduceButton" Click="ReduceButton_Click"
+                            Style="{StaticResource NavigationButtonStyle}" HorizontalAlignment="Stretch"
+                            ToolTip="Réduire SchoolDesk">
+                        <StackPanel Orientation="Horizontal">
+                            <icons:SvgIcon Icon="minimize" Width="21" Height="21"
+                                           Stroke="{StaticResource MutedBrush}" Margin="0,0,12,0" />
+                            <TextBlock x:Name="ReduceLabel" Text="Réduire SchoolDesk" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
+
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1" Margin="32,24,32,24">
+        <Grid Grid.Column="1" Margin="12,13,20,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid Margin="0,0,0,26">
+
+            <Grid x:Name="HeaderDragArea" Margin="0,0,0,18"
+                  MouseLeftButtonDown="HeaderDrag_MouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -70,69 +107,157 @@
                                FontSize="13" Margin="0,3,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ClockText" FontSize="25" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Margin="0,0,24,0" />
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="À faire " Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBlock x:Name="TodoCountText" Text="0" Foreground="{StaticResource AccentBrush}"
-                                   FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
-                        <TextBlock Text="Terminées " Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center" />
-                        <TextBlock x:Name="DoneCountText" Text="0" Foreground="#26734D"
-                                   FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,2,0" />
-                    </StackPanel>
+                    <Border Background="{StaticResource GlassSurfaceBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="11,6" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="À faire" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="TodoCountText" Text="0" Foreground="{StaticResource AccentBrush}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource GlassSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                            CornerRadius="12" Padding="11,6" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Terminées" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="DoneCountText" Text="0" Foreground="{StaticResource SuccessBrush}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="ClockText" FontSize="22" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <Button Click="MinimizeWindow_Click" Style="{StaticResource IconOnlyButtonStyle}"
+                            ToolTip="Réduire" AutomationProperties.Name="Réduire la fenêtre" Margin="0,0,4,0">
+                        <icons:SvgIcon Icon="minimize" Width="17" Height="17" Stroke="{StaticResource MutedBrush}" />
+                    </Button>
+                    <Button Click="MaximizeWindow_Click" Style="{StaticResource IconOnlyButtonStyle}"
+                            ToolTip="Agrandir ou restaurer" AutomationProperties.Name="Agrandir ou restaurer la fenêtre"
+                            Margin="0,0,4,0">
+                        <icons:SvgIcon Icon="maximize" Width="15" Height="15" Stroke="{StaticResource MutedBrush}" />
+                    </Button>
+                    <Button Click="CloseWindow_Click" Style="{StaticResource IconOnlyButtonStyle}"
+                            ToolTip="Fermer SchoolDesk" AutomationProperties.Name="Fermer SchoolDesk">
+                        <icons:SvgIcon Icon="close" Width="17" Height="17" Stroke="{StaticResource MutedBrush}" />
+                    </Button>
                 </StackPanel>
             </Grid>
 
             <ContentControl x:Name="PageHost" Grid.Row="1">
-                <Grid x:Name="DashboardPage" MaxWidth="1180"
-                      HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.25*" />
-                        <ColumnDefinition Width="24" />
-                        <ColumnDefinition Width="1*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}"
-                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                            CornerRadius="5" Padding="38">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="CurrentTitle" Text="Bienvenue dans SchoolDesk"
-                                       FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap"
-                                       Margin="0,0,0,8" />
-                            <TextBlock x:Name="StateText" Text="INITIALISATION"
-                                       Foreground="{StaticResource AccentBrush}" FontSize="13"
-                                       FontWeight="SemiBold" />
-                            <TextBlock x:Name="CurrentDetails"
-                                       Text="Le tableau de bord scolaire est prêt."
-                                       FontSize="16" Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap" Margin="0,8,0,0" />
-                            <TextBlock x:Name="RemainingText" Text="--:--" FontSize="54"
-                                       FontWeight="Light" Margin="0,28,0,0" />
-                            <Button x:Name="DashboardPrimaryButton" Content="Configurer mon emploi du temps"
-                                    Click="DashboardPrimary_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    HorizontalAlignment="Left" Margin="0,20,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}"
-                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                            CornerRadius="5" Padding="30">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Prochain cours" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock x:Name="NextTitle" Text="Aucun cours"
-                                       FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"
-                                       Margin="0,18,0,8" />
-                            <TextBlock x:Name="NextDetails" Foreground="{StaticResource MutedBrush}"
-                                       FontSize="15" TextWrapping="Wrap" />
-                            <TextBlock x:Name="NextCountdown" Foreground="{StaticResource AccentBrush}"
-                                       FontSize="19" Margin="0,12,0,0" />
-                            <TextBlock Text="Semaine A/B calculée automatiquement"
-                                       Foreground="{StaticResource MutedBrush}" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,28,0,0" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid x:Name="DashboardPage" MaxWidth="1320" Margin="0,0,10,12"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.18*" />
+                            <ColumnDefinition Width="18" />
+                            <ColumnDefinition Width="0.92*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="18" Padding="28" MinHeight="300">
+                            <StackPanel VerticalAlignment="Center">
+                                <Border Background="{StaticResource AccentSubtleBrush}" CornerRadius="13"
+                                        Padding="11,6" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="StateText" Text="INITIALISATION"
+                                               Foreground="{StaticResource AccentBrush}" FontSize="12"
+                                               FontWeight="SemiBold" />
+                                </Border>
+                                <TextBlock x:Name="CurrentTitle" Text="Bienvenue dans SchoolDesk"
+                                           FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Margin="0,17,0,6" />
+                                <TextBlock x:Name="CurrentDetails"
+                                           Text="Le tableau de bord scolaire est prêt."
+                                           FontSize="15" Foreground="{StaticResource MutedBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock x:Name="RemainingText" Text="--:--" FontSize="50"
+                                           FontWeight="Light" Margin="0,17,0,0" />
+                                <Button x:Name="DashboardPrimaryButton" Content="Configurer mon emploi du temps"
+                                        Click="DashboardPrimary_Click" Style="{StaticResource PrimaryButtonStyle}"
+                                        HorizontalAlignment="Left" Margin="0,16,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="18" Padding="24" MinHeight="300">
+                            <StackPanel VerticalAlignment="Center">
+                                <DockPanel Margin="0,0,0,16">
+                                    <icons:SvgIcon Icon="calendar" Width="20" Height="20"
+                                                   Stroke="{StaticResource AccentBrush}" Margin="0,0,9,0"
+                                                   VerticalAlignment="Center" />
+                                    <TextBlock Text="Prochain cours" FontSize="16" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock x:Name="NextTitle" Text="Aucun cours"
+                                           FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Margin="0,0,0,8" />
+                                <TextBlock x:Name="NextDetails" Foreground="{StaticResource MutedBrush}"
+                                           FontSize="14" TextWrapping="Wrap" />
+                                <TextBlock x:Name="NextCountdown" Foreground="{StaticResource AccentBrush}"
+                                           FontSize="17" FontWeight="SemiBold" Margin="0,12,0,0" />
+                                <Button Content="Voir l’emploi du temps" Click="OpenAgenda_Click"
+                                        Style="{StaticResource GlassButtonStyle}"
+                                        HorizontalAlignment="Left" Margin="0,20,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="16" Padding="20" Margin="0,14,0,0">
+                            <StackPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                                    <TextBlock Text="À venir" FontSize="17" FontWeight="SemiBold" />
+                                    <Button DockPanel.Dock="Right" Content="Ouvrir l’agenda"
+                                            Click="OpenAgenda_Click" Style="{StaticResource GlassButtonStyle}"
+                                            Padding="12,7" MinHeight="34" />
+                                </DockPanel>
+                                <TextBlock x:Name="UpcomingTasksText" Text="Aucune échéance enregistrée."
+                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Grid.Column="2" Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="16" Padding="20" Margin="0,14,0,0">
+                            <StackPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                                    <TextBlock Text="Relevé de notes" FontSize="17" FontWeight="SemiBold" />
+                                    <Button DockPanel.Dock="Right" Content="Tout voir"
+                                            Click="OpenGrades_Click" Style="{StaticResource GlassButtonStyle}"
+                                            Padding="12,7" MinHeight="34" />
+                                </DockPanel>
+                                <TextBlock x:Name="GradeSummaryText" Text="Aucune note enregistrée."
+                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                <Button Content="Ajouter une note" Click="OpenGrades_Click"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        HorizontalAlignment="Left" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2" Grid.ColumnSpan="3" Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                CornerRadius="16" Padding="20" Margin="0,14,0,10">
+                            <StackPanel>
+                                <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                                    <TextBlock Text="Tes matières" FontSize="17" FontWeight="SemiBold" />
+                                    <TextBlock Text="Cours récents" DockPanel.Dock="Right"
+                                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Ouvre directement le dernier cours enregistré pour une matière."
+                                           Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
+                                <WrapPanel x:Name="SubjectShortcuts" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
             </ContentControl>
         </Grid>
     </Grid>

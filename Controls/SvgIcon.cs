@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
@@ -62,7 +63,11 @@ public sealed class SvgIcon : FrameworkElement
 
         var bounds = _geometry.Bounds;
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
-        var scale = Math.Min(ActualWidth / bounds.Width, ActualHeight / bounds.Height);
+        var inset = Math.Max(0, StrokeThickness);
+        var availableWidth = Math.Max(0, ActualWidth - inset);
+        var availableHeight = Math.Max(0, ActualHeight - inset);
+        if (availableWidth <= 0 || availableHeight <= 0) return;
+        var scale = Math.Min(availableWidth / bounds.Width, availableHeight / bounds.Height);
         var offsetX = (ActualWidth - bounds.Width * scale) / 2 - bounds.Left * scale;
         var offsetY = (ActualHeight - bounds.Height * scale) / 2 - bounds.Top * scale;
         var geometry = _geometry.Clone();
@@ -90,11 +95,20 @@ public sealed class SvgIcon : FrameworkElement
             .FirstOrDefault(element => (string?)element.Attribute("id") == name)
             ?? throw new InvalidDataException($"L’icône SVG « {name} » est introuvable.");
 
-        var geometries = symbol.Elements(Svg + "path")
-            .Select(element => (string?)element.Attribute("d"))
-            .Where(data => !string.IsNullOrWhiteSpace(data))
-            .Select(data => Geometry.Parse(data!))
-            .ToList();
+        var geometries = symbol.Elements().Select(element => element.Name.LocalName switch
+        {
+            "path" => Geometry.Parse((string?)element.Attribute("d")
+                ?? throw new InvalidDataException($"L’icône SVG « {name} » contient un tracé sans données.")),
+            "rect" => new RectangleGeometry(
+                new Rect(Number(element, "x"), Number(element, "y"),
+                    Number(element, "width"), Number(element, "height")),
+                OptionalNumber(element, "rx"), OptionalNumber(element, "ry")),
+            "circle" => new EllipseGeometry(
+                new Point(Number(element, "cx"), Number(element, "cy")),
+                Number(element, "r"), Number(element, "r")),
+            _ => throw new InvalidDataException(
+                $"L’icône SVG « {name} » utilise une forme non prise en charge : {element.Name.LocalName}.")
+        }).ToList();
 
         if (geometries.Count == 0)
             throw new InvalidDataException($"L’icône SVG « {name} » ne contient aucun tracé.");
@@ -104,6 +118,17 @@ public sealed class SvgIcon : FrameworkElement
         icon._geometry = group;
         icon.InvalidateVisual();
     }
+
+    private static double Number(XElement element, string attribute) =>
+        double.Parse(
+            (string?)element.Attribute(attribute)
+            ?? throw new InvalidDataException($"Attribut SVG manquant : {attribute}."),
+            CultureInfo.InvariantCulture);
+
+    private static double OptionalNumber(XElement element, string attribute) =>
+        element.Attribute(attribute) is { } value
+            ? double.Parse(value.Value, CultureInfo.InvariantCulture)
+            : 0;
 
     private static XDocument LoadSprite()
     {

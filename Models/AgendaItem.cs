@@ -14,4 +14,7 @@ public sealed class AgendaItem
     public DateTime? UpdatedAt { get; set; } = DateTime.Now;
     public string DisplayDate => DueTime?.ToString("HH:mm") ?? "Heure non définie";
     public string DisplaySubtitle => string.IsNullOrWhiteSpace(Subject) ? Type : $"{Type} · {Subject}";
+    public bool IsOverdue => !IsDone &&
+        (DueDate.Date < DateTime.Today ||
+         (DueDate.Date == DateTime.Today && DueTime is not null && DueTime < TimeOnly.FromDateTime(DateTime.Now)));
 }

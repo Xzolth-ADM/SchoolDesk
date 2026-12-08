@@ -1,0 +1,19 @@
+
+image: mcr.microsoft.com/dotnet/sdk:8.0
+
+definitions:
+  caches:
+    nuget: ~/.nuget/packages
+
+pipelines:
+  default:
+    - step:
+        name: SchoolDesk - Build .NET 8
+        caches:
+          - nuget
+        script:
+          - dotnet --info
+          - dotnet restore SchoolDesk.csproj -p:EnableWindowsTargeting=true
+          - dotnet build SchoolDesk.csproj --configuration Release --no-restore -p:EnableWindowsTargeting=true
+        artifacts:
+          - bin/Release/net8.0-windows/**

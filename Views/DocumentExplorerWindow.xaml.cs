@@ -9,7 +9,13 @@ using SchoolDesk.Services;
 
 namespace SchoolDesk.Views;
 
-public sealed record DocumentEntry(string Path, string Name, string Modified, string Size);
+public sealed record DocumentEntry(
+    string Path,
+    string Name,
+    string Modified,
+    string Size,
+    long Length,
+    DateTime LastWriteTimeUtc);
 
 public partial class DocumentExplorerWindow : UserControl
 {
@@ -21,7 +27,11 @@ public partial class DocumentExplorerWindow : UserControl
     public DocumentExplorerWindow()
     {
         InitializeComponent();
-        SubjectBox.ItemsSource = _subjects.Load();
+        SubjectBox.ItemsSource = _subjects.Load()
+            .Concat(_documents.GetSubjectsWithDocuments())
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(subject => subject, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
         SubjectBox.SelectedIndex = 0;
         RefreshFiles();
     }
@@ -32,15 +42,28 @@ public partial class DocumentExplorerWindow : UserControl
 
     private void Search_Changed(object sender, TextChangedEventArgs e) => ApplyFilter();
 
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void Sort_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (FilesList is not null)
+            ApplyFilter();
+    }
+
     private void RefreshFiles()
     {
         if (FilesList is null || SubjectBox.SelectedItem is null || TypeBox.SelectedItem is null) return;
         var folder = _documents.GetSubjectFolder(SubjectBox.SelectedItem.ToString() ?? "", Type);
         FolderText.Text = folder;
+        FolderText.ToolTip = folder;
         try
         {
             Directory.CreateDirectory(folder);
-            _allFiles = Directory.GetFiles(folder, "*.docx")
+            _allFiles = _documents.EnumerateDocuments(folder)
                 .Select(path => new FileInfo(path))
                 .OrderByDescending(file => file.LastWriteTime)
                 .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -48,7 +71,9 @@ public partial class DocumentExplorerWindow : UserControl
                     file.FullName,
                     file.Name,
                     $"Modifié le {file.LastWriteTime.ToString("d MMM yyyy · HH:mm", FrenchCulture)}",
-                    FormatSize(file.Length)))
+                    FormatSize(file.Length),
+                    file.Length,
+                    file.LastWriteTimeUtc))
                 .ToList();
             ApplyFilter();
             StatusText.Text = "Les fichiers sont conservés sur cet ordinateur.";
@@ -69,15 +94,22 @@ public partial class DocumentExplorerWindow : UserControl
     {
         if (FilesList is null) return;
         var query = SearchBox?.Text.Trim();
-        var files = string.IsNullOrEmpty(query)
-            ? _allFiles
-            : _allFiles.Where(file => file.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var matches = _allFiles.Where(file => string.IsNullOrEmpty(query) ||
+            file.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        var files = (SortBox.SelectedItem as ComboBoxItem)?.Content?.ToString() switch
+        {
+            "Nom A–Z" => matches.OrderBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            "Taille" => matches.OrderByDescending(file => file.Length)
+                .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            _ => matches.OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
+        };
         FilesList.ItemsSource = files;
         CountText.Text = query is { Length: > 0 }
             ? $"{files.Count} résultat(s) sur {_allFiles.Count}"
             : _allFiles.Count == 1 ? "1 document" : $"{_allFiles.Count} documents";
         EmptyText.Text = _allFiles.Count == 0
-            ? "Aucun document dans cette catégorie. Les fichiers DOCX enregistrés apparaîtront ici."
+            ? "Aucun document dans cette catégorie. Les fichiers SchoolDesk enregistrés apparaîtront ici."
             : "Aucun document ne correspond à cette recherche.";
         EmptyState.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateActions();
@@ -101,7 +133,14 @@ public partial class DocumentExplorerWindow : UserControl
     {
         UpdateActions();
         if (FilesList.SelectedItem is DocumentEntry entry)
+        {
+            SelectedDocumentText.Text = $"{entry.Name}\n{entry.Size} · {entry.Modified}\n{entry.Path}";
             StatusText.Text = $"{entry.Name} · {entry.Size} · {entry.Modified}";
+        }
+        else
+        {
+            SelectedDocumentText.Text = "Sélectionne un document pour afficher ses détails.";
+        }
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
